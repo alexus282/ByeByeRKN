@@ -905,7 +905,7 @@ class VpnController(private val context: Context, private val store: Store) {
             if (info?.warp == true) return info
             // A slow failure is a real one; a fast one is the old VPN network going away.
             if (info == null && System.currentTimeMillis() - started > FAST_FAILURE_MS) return null
-            delay(TRACE_RETRY_MS)
+            if (attempt < TRACE_TRIES) delay(TRACE_RETRY_MS)
         }
         return info
     }

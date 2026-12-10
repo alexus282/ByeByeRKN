@@ -104,6 +104,8 @@
     <string name="toast_reregister">A new registration will happen on the next connection</string>
     <string name="section_about">About</string>
     <string name="language">Language</string>
+    <string name="telegram_channel">Telegram channel</string>
+    <string name="err_open_link">Could not open the link. Install Telegram or a browser.</string>
     <string name="licenses">Licenses</string>
     <string name="licenses_summary">amneziawg-android, amneziawg-go and usque (Apache-2.0 / MIT), based on WireGuard®. Not affiliated with Cloudflare; WARP is a service of Cloudflare, Inc.</string>
     <string name="save">Save</string>

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import com.dostup.app.R
 import com.dostup.app.awg.AwgParams
+import com.dostup.app.awg.FirstPacket
 import com.dostup.app.awg.Obfuscation
 import com.dostup.app.awg.hexToBytes
 import com.dostup.app.split.AppCatalog
@@ -60,13 +61,19 @@ class Candidate(val endpoint: String, val params: AwgParams, val rttMs: Long?, v
         fun fromJson(json: String): Candidate = JSONObject(json).run {
             val obfuscation = Obfuscation.valueOf(getString("obfuscation"))
             // Entries saved before junk sizes were randomized only have the preset name.
-            val fresh = obfuscation.params()
+            val fresh by lazy(LazyThreadSafetyMode.NONE) { obfuscation.params() }
+            // Read stored values before evaluating defaults; optInt(name, fresh.jc) would do it eagerly.
+            // Keep optInt's coercion and fallback behavior for legacy or malformed fields.
+            fun savedInt(name: String, fallback: () -> Int): Int =
+                runCatching { getInt(name) }.getOrElse { optInt(name, fallback()) }
+
             val params = AwgParams(
                 obfuscation,
-                optInt("jc", fresh.jc),
-                optInt("jmin", fresh.jmin),
-                optInt("jmax", fresh.jmax),
-                optString("i1").takeIf { it.isNotEmpty() && it != "null" }?.hexToBytes() ?: fresh.i1,
+                savedInt("jc") { fresh.jc },
+                savedInt("jmin") { fresh.jmin },
+                savedInt("jmax") { fresh.jmax },
+                optString("i1").takeIf { it.isNotEmpty() && it != "null" }?.hexToBytes()
+                    ?: if (obfuscation.firstPacket == FirstPacket.NONE) null else fresh.i1,
             )
             Candidate(getString("endpoint"), params, getLong("rtt").takeIf { it >= 0 }, optInt("mtu", DEFAULT_MTU))
         }

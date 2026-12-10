@@ -390,6 +390,17 @@ fun SettingsScreen(vpn: VpnController, store: Store) {
                         summary = stringResource(R.string.licenses_summary),
                         insideMargin = RowMargin,
                     )
+                    RowDivider()
+                    SuperArrow(
+                        title = stringResource(R.string.telegram_channel),
+                        summary = "\u200E@ByeByeRKN_android\u200E",
+                        insideMargin = RowMargin,
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/ByeByeRKN_android"))
+                            runCatching { context.startActivity(intent) }
+                                .onFailure { toast(context, resources.getString(R.string.err_open_link)) }
+                        },
+                    )
                 }
             }
         }

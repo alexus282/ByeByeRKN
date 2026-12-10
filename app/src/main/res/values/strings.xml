@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="ru">
-    <!-- Russian is the default; English lives in values-en. These are the same in every language. -->
+    <!-- Russian is the default; translations live in values-en and values-fa. -->
     <string name="app_name" translatable="false">ByeByeRKN</string>
     <string name="add_blocked_summary" translatable="false">Telegram, YouTube, Discord, Instagram, WhatsApp</string>
     <string name="dns" translatable="false">DNS</string>
@@ -121,6 +121,8 @@
     <string name="toast_reregister">Новая регистрация будет при следующем подключении</string>
     <string name="section_about">О приложении</string>
     <string name="language">Язык</string>
+    <string name="telegram_channel">Канал в Telegram</string>
+    <string name="err_open_link">Не удалось открыть ссылку. Установите Telegram или браузер.</string>
     <string name="licenses">Лицензии</string>
     <string name="licenses_summary">amneziawg-android, amneziawg-go и usque (Apache-2.0 / MIT), на основе WireGuard®. Не связано с Cloudflare; WARP — сервис Cloudflare, Inc.</string>
     <string name="save">Сохранить</string>
