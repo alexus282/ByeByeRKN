@@ -22,6 +22,8 @@ with WARP, picks a server and connection settings, and reconnects automatically 
 
 [Telegram channel](https://t.me/ByeByeRKN_android)
 
+**Latest release — 0.2.3 Beta.** [Download the APK](https://github.com/alexus282/ByeByeRKN/releases/download/v0.2.3/ByeByeRKN-0.2.3.apk) · [Release notes](https://github.com/alexus282/ByeByeRKN/releases/tag/v0.2.3)
+
 <p align="center">
   <img src="art/screenshot-home.webp" width="280" alt="App home screen">
 </p>
@@ -30,6 +32,9 @@ with WARP, picks a server and connection settings, and reconnects automatically 
 
 - Automatic selection of the address, port, protocol settings and MTU. Working routes are remembered separately for each network.
 - Route checks using real traffic, rather than just a server response.
+- **Quick Connect** on the home screen skips the exit region and Telegram checks for a faster connection.
+- **Telegram proxy** in Settings is experimental and can be enabled for any WARP exit region. On supported ARM devices, the app selects an MTProxy and can switch to a backup when the current one stops responding.
+- The main button animates immediately when you disconnect. If WARP registration fails, the app suggests trying another network.
 - Automatic recovery: if traffic stops flowing, the app switches to another route.
 - Split tunnelling: all apps, all except selected apps, or only selected apps.
 - Quick Settings tile, Android always-on VPN, and automatic startup after a reboot or an app update.
@@ -47,6 +52,7 @@ with WARP, picks a server and connection settings, and reconnects automatically 
 ## Installation
 
 Download the APK from the [latest release](https://github.com/alexus282/ByeByeRKN/releases/latest) and install it.
+If you already use ByeByeRKN, install the new APK over your current version to keep your settings.
 For automatic updates, add this repository's URL to [Obtainium](https://github.com/ImranR98/Obtainium).
 
 Verify the APK using its signing certificate fingerprint (`apksigner verify --print-certs`):
@@ -74,6 +80,7 @@ Apart from the tunnel itself, the app makes these network requests:
 - `github.com`: check for a new version, at most once a day when the app is opened.
 - `raw.githubusercontent.com`: download the signed address catalog and its signature, with a daily update interval.
   If the download or verification fails, the app keeps its existing catalog.
+- With the Telegram proxy enabled, the app fetches a public MTProxy list from GitHub, caches it for 24 hours and tests candidates through WARP. Telegram traffic may pass through the selected public proxy.
 
 ## Building
 
