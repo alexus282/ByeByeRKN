@@ -50,6 +50,7 @@ import com.dostup.app.share.TetherInterfaces
 import com.dostup.app.system.BackgroundWork
 import com.dostup.app.tile.ToggleTileService
 import com.dostup.app.vpn.VpnController
+import com.dostup.app.warp.WarpApiException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,6 +90,7 @@ fun SettingsScreen(vpn: VpnController, store: Store) {
     var editSni by remember { mutableStateOf(false) }
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
     var editWarpPlus by remember { mutableStateOf(false) }
+    var proxyEnabled by remember { mutableStateOf(store.telegramProxyEnabled) }
     var warpPlusKey by remember { mutableStateOf(store.warpPlusKey) }
     var batteryOk by remember { mutableStateOf(BackgroundWork.batteryUnrestricted(context)) }
     // The answer comes from a system screen: read it again whenever the user is back.
@@ -108,7 +110,11 @@ fun SettingsScreen(vpn: VpnController, store: Store) {
     fun withConfig(action: (String) -> Unit) {
         scope.launch {
             val text = runCatching { withContext(Dispatchers.IO) { vpn.exportConfig() } }
-            text.onSuccess(action).onFailure { toast(context, resources.getString(R.string.toast_config_failed, it.message.orEmpty())) }
+            text.onSuccess(action).onFailure {
+                val message = if (it is WarpApiException) resources.getString(R.string.err_register)
+                    else resources.getString(R.string.toast_config_failed, it.message.orEmpty())
+                toast(context, message)
+            }
         }
     }
 
@@ -154,6 +160,22 @@ fun SettingsScreen(vpn: VpnController, store: Store) {
                                 if (added) toast(context, resources.getString(R.string.toast_tile_added))
                             }
                             if (!asked) toast(context, resources.getString(R.string.toast_tile_manual))
+                        },
+                    )
+                }
+            }
+
+            if (customConfig == null && vpn.telegramProxyAvailable) item {
+                SectionTitle(stringResource(R.string.section_experimental))
+                SectionCard {
+                    SuperSwitch(
+                        title = stringResource(R.string.telegram_proxy),
+                        summary = stringResource(R.string.telegram_proxy_hint),
+                        checked = proxyEnabled,
+                        insideMargin = RowMargin,
+                        onCheckedChange = { on ->
+                            proxyEnabled = on
+                            vpn.setTelegramProxyEnabled(on)
                         },
                     )
                 }

@@ -37,6 +37,7 @@ data class Settings(
     val quicSni: String = "",
     /** A proxy for devices on the phone's hotspot, while the VPN is connected. */
     val shareVpn: Boolean = false,
+    val quickConnect: Boolean = false,
 )
 
 /** An endpoint plus obfuscation that is known to work (or worth trying). */
@@ -96,6 +97,7 @@ class Store(context: Context) {
             .putStringSet("includedApps", next.includedApps)
             .putString("quicSni", next.quicSni)
             .putBoolean("shareVpn", next.shareVpn)
+            .putBoolean("quickConnect", next.quickConnect)
             .apply()
         _settings.value = next
     }
@@ -114,12 +116,17 @@ class Store(context: Context) {
         set(value) = prefs.edit().putString("lastGood", value?.toJson()).apply()
 
     /** Routes learned on one network; [key] comes from NetworkWatcher. */
-    fun routeBook(key: String): RouteBook =
-        prefs.getString(ROUTES_PREFIX + key, null)?.let(RouteBook::fromJson) ?: RouteBook()
-
-    fun saveRouteBook(key: String, book: RouteBook) {
-        prefs.edit().putString(ROUTES_PREFIX + key, book.toJson()).apply()
+    fun routeBook(key: String, quickConnect: Boolean): RouteBook {
+        prefs.getString(routeKey(key, quickConnect), null)?.let { return RouteBook.fromJson(it) }
+        return if (quickConnect) routeBook(key, false).forQuickConnect() else RouteBook()
     }
+
+    fun saveRouteBook(key: String, quickConnect: Boolean, book: RouteBook) {
+        prefs.edit().putString(routeKey(key, quickConnect), book.toJson()).apply()
+    }
+
+    private fun routeKey(key: String, quickConnect: Boolean) =
+        if (quickConnect) "${ROUTES_PREFIX}quick:$key" else ROUTES_PREFIX + key
 
     fun clearRouteBooks() {
         val editor = prefs.edit()
@@ -150,15 +157,39 @@ class Store(context: Context) {
         get() = prefs.getLong("catalogCheckedAt", 0)
         set(value) = prefs.edit().putLong("catalogCheckedAt", value).apply()
 
-    /** When registering for MASQUE was last tried, so a blocked API doesn't slow every search. */
-    var masqueRegisterTriedAt: Long
-        get() = prefs.getLong("masqueRegisterTriedAt", 0)
-        set(value) = prefs.edit().putLong("masqueRegisterTriedAt", value).apply()
+    /** A blocked API on one network should not delay registration on another. */
+    fun masqueRegisterTriedAt(network: String) = prefs.getLong(MASQUE_ATTEMPT_PREFIX + network, 0)
+
+    fun noteMasqueRegistration(network: String, now: Long) {
+        prefs.edit().putLong(MASQUE_ATTEMPT_PREFIX + network, now).apply()
+    }
+
+    fun clearMasqueRegistrationAttempts() {
+        val editor = prefs.edit().remove("masqueRegisterTriedAt")
+        prefs.all.keys.filter { it.startsWith(MASQUE_ATTEMPT_PREFIX) }.forEach(editor::remove)
+        editor.apply()
+    }
 
     /** A user-imported .conf that replaces the WARP account entirely. */
     var customConfig: String?
         get() = prefs.getString("customConfig", null)
         set(value) = prefs.edit().putString("customConfig", value).apply()
+
+    // Older builds stored a list only when the switch was on.
+    var telegramProxyEnabled: Boolean
+        get() = prefs.getBoolean("telegramProxyEnabled", prefs.contains("telegramProxies"))
+        set(value) = prefs.edit().putBoolean("telegramProxyEnabled", value).apply()
+
+    val telegramProxies: String? get() = prefs.getString("telegramProxies", null)
+    val telegramProxiesAt: Long get() = prefs.getLong("telegramProxiesAt", 0)
+    var preferredTelegramProxy: String?
+        get() = prefs.getString("preferredTelegramProxy", null)
+        set(value) = prefs.edit().putString("preferredTelegramProxy", value).apply()
+
+    fun cacheTelegramProxies(list: String) {
+        prefs.edit().putString("telegramProxies", list)
+            .putLong("telegramProxiesAt", System.currentTimeMillis()).apply()
+    }
 
     var wantConnected: Boolean
         get() = prefs.getBoolean("wantConnected", false)
@@ -189,10 +220,12 @@ class Store(context: Context) {
             includedApps = prefs.getStringSet("includedApps", null)?.toSet() ?: defaults.includedApps,
             quicSni = prefs.getString("quicSni", null) ?: defaults.quicSni,
             shareVpn = prefs.getBoolean("shareVpn", defaults.shareVpn),
+            quickConnect = prefs.getBoolean("quickConnect", defaults.quickConnect),
         )
     }
 
     private companion object {
         const val ROUTES_PREFIX = "routes:"
+        const val MASQUE_ATTEMPT_PREFIX = "masqueRegisterTriedAt:"
     }
 }

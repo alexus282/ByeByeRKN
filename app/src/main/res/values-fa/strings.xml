@@ -9,8 +9,12 @@
 
     <!-- Home -->
     <string name="action_connect">اتصال</string>
+    <string name="quick_connect">اتصال سریع</string>
+    <string name="quick_connect_summary">بدون بررسی منطقه و تلگرام</string>
+    <string name="quick_connect_next">تغییر حالت از اتصال بعدی اعمال می‌شود</string>
     <string name="action_disconnect">قطع اتصال</string>
     <string name="status_connecting">در حال اتصال…</string>
+    <string name="status_disconnecting">در حال قطع اتصال…</string>
     <string name="status_idle_hint">سرور و روش استتار به‌صورت خودکار انتخاب می‌شوند</string>
     <string name="status_connected">متصل · \u2068%1$s\u2069</string>
     <string name="status_connected_unverified">متصل، بدون بررسی ترافیک · \u2068%1$s\u2069</string>
@@ -113,16 +117,12 @@
     <string name="dns_adguard">AdGuard (بدون تبلیغات)</string>
 
     <!-- Disguises -->
-    <string name="obf_light">سبک</string>
-    <string name="obf_light_summary">چند بستهٔ اضافی پیش از دست‌دهی</string>
     <string name="obf_quic_summary">بستهٔ اول، درخواست HTTP/3 به یک سایت معمولی است</string>
     <string name="obf_stun_summary">بستهٔ اول شبیه تماس تصویری WebRTC است</string>
     <string name="obf_dns_summary">بستهٔ اول، درخواست DNS است</string>
     <string name="obf_sip_summary">بستهٔ اول شبیه تلفن اینترنتی است</string>
     <string name="obf_heavy">قوی</string>
     <string name="obf_heavy_summary">بسته‌های اضافی زیاد، برای شبکه‌های با محدودیت شدید</string>
-    <string name="obf_none">بدون استتار</string>
-    <string name="obf_none_summary">WireGuard معمولی</string>
 
     <!-- Connection progress and errors -->
     <string name="st_registering">در حال ثبت‌نام در WARP…</string>
@@ -140,7 +140,7 @@
     <string name="custom_endpoint">پیکربندی شخصی</string>
     <string name="err_whitelist">به نظر می‌رسد اپراتور فهرست مجاز را فعال کرده است: فقط سایت‌های تأییدشده باز می‌شوند و VPN امکان اتصال ندارد.</string>
     <string name="err_no_server">هیچ سروری پاسخ نداد.</string>
-    <string name="err_register">ثبت‌نام در WARP انجام نشد: \u2068%1$s\u2069. اگر API کلادفلر در شبکهٔ شما در دسترس نیست، یک پیکربندی آماده را در تنظیمات وارد کنید.</string>
+    <string name="err_register">برنامه را با یک شبکهٔ دیگر باز کنید.</string>
     <string name="err_background">اندروید اجازهٔ اجرای VPN در پس‌زمینه را نداد. روی «اتصال» بزنید.</string>
     <string name="err_custom_no_handshake">سرور پیکربندی واردشده به دست‌دهی پاسخ نداد.</string>
     <string name="err_retry_in">%1$s تلاش دوباره تا %2$s دیگر.</string>
@@ -194,6 +194,10 @@
     <string name="warp_plus_forgotten">کلید حذف شد. برای بازگشت به WARP رایگان دوباره ثبت‌نام کنید</string>
 
     <!-- Sharing -->
+    <string name="section_experimental">قابلیت‌های آزمایشی</string>
+    <string name="telegram_proxy">پروکسی تلگرام</string>
+    <string name="telegram_proxy_hint">انتخاب خودکار MTProxy در همهٔ مناطق هنگام اتصال به WARP</string>
+
     <string name="section_share">اشتراک‌گذاری VPN</string>
     <string name="share_vpn">اشتراک‌گذاری VPN</string>
     <string name="share_vpn_summary">لپ‌تاپ یا تلویزیون متصل به هات‌اسپات گوشی از VPN عبور می‌کند. فقط هنگام اتصال VPN کار می‌کند</string>
