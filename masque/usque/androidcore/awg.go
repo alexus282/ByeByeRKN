@@ -41,7 +41,13 @@ func (d *awgTun) MTU() (int, error)        { return d.mtu, nil }
 func (d *awgTun) Name() (string, error)    { return "ByeByeRKN", nil }
 func (d *awgTun) Events() <-chan tun.Event { return d.events }
 func (d *awgTun) BatchSize() int           { return 1 }
-func (d *awgTun) Close() error             { close(d.events); return d.file.Close() }
+func (d *awgTun) Close() error {
+	close(d.events)
+	if d.upstream != nil {
+		return d.upstream.Close()
+	}
+	return d.file.Close()
+}
 
 type protectedBind struct {
 	conn.Bind

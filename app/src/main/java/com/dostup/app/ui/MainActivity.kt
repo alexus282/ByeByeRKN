@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -91,6 +92,7 @@ private fun DostupRoot(app: DostupApp, connectRequested: Boolean, onConnectHandl
     val context = LocalContext.current
     val resources = LocalResources.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val homeState = rememberSaveableStateHolder()
     var showUpdate by rememberSaveable { mutableStateOf(false) }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -144,8 +146,10 @@ private fun DostupRoot(app: DostupApp, connectRequested: Boolean, onConnectHandl
         val bottom = PaddingValues(bottom = padding.calculateBottomPadding())
         Box(Modifier.padding(bottom).consumeWindowInsets(bottom)) {
             when (tab) {
-                0 -> HomeScreen(app.vpn, app.store, app.updates, requestConnect, openApps = { tab = 1 },
-                    openSettings = { tab = 2 }, openUpdate = { showUpdate = true })
+                0 -> homeState.SaveableStateProvider("home") {
+                    HomeScreen(app.vpn, app.store, app.updates, requestConnect,
+                        openSettings = { tab = 2 }, openUpdate = { showUpdate = true })
+                }
                 1 -> AppsScreen(app.vpn, app.store)
                 else -> SettingsScreen(app.vpn, app.store, app.updates, requestConnect) { showUpdate = true }
             }

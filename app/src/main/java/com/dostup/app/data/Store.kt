@@ -38,6 +38,8 @@ data class Settings(
     /** A proxy for devices on the phone's hotspot, while the VPN is connected. */
     val shareVpn: Boolean = false,
     val quickConnect: Boolean = false,
+    val psiphon: Boolean = false,
+    val psiphonRegion: String = "DE",
 )
 
 /** An endpoint plus obfuscation that is known to work (or worth trying). */
@@ -98,6 +100,8 @@ class Store(context: Context) {
             .putString("quicSni", next.quicSni)
             .putBoolean("shareVpn", next.shareVpn)
             .putBoolean("quickConnect", next.quickConnect)
+            .putBoolean("psiphon", next.psiphon)
+            .putString("psiphonRegion", next.psiphonRegion)
             .apply()
         _settings.value = next
     }
@@ -115,22 +119,14 @@ class Store(context: Context) {
         get() = prefs.getString("lastGood", null)?.let { runCatching { Candidate.fromJson(it) }.getOrNull() }
         set(value) = prefs.edit().putString("lastGood", value?.toJson()).apply()
 
-    /** Routes learned on one network; [key] comes from NetworkWatcher. */
-    fun routeBook(key: String, quickConnect: Boolean): RouteBook {
-        prefs.getString(routeKey(key, quickConnect), null)?.let { return RouteBook.fromJson(it) }
-        return if (quickConnect) routeBook(key, false).forQuickConnect() else RouteBook()
-    }
-
-    fun saveRouteBook(key: String, quickConnect: Boolean, book: RouteBook) {
-        prefs.edit().putString(routeKey(key, quickConnect), book.toJson()).apply()
-    }
-
-    private fun routeKey(key: String, quickConnect: Boolean) =
-        if (quickConnect) "${ROUTES_PREFIX}quick:$key" else ROUTES_PREFIX + key
-
+    internal fun routeHistory(network: String, settings: Settings) = RouteHistory(
+        network, settings,
+        read = { prefs.getString(it, null) },
+        write = { key, json -> prefs.edit().putString(key, json).apply() },
+    )
     fun clearRouteBooks() {
         val editor = prefs.edit()
-        prefs.all.keys.filter { it.startsWith(ROUTES_PREFIX) }.forEach(editor::remove)
+        prefs.all.keys.filter { it.startsWith(RouteHistory.PREFIX) }.forEach(editor::remove)
         editor.apply()
     }
 
@@ -221,11 +217,12 @@ class Store(context: Context) {
             quicSni = prefs.getString("quicSni", null) ?: defaults.quicSni,
             shareVpn = prefs.getBoolean("shareVpn", defaults.shareVpn),
             quickConnect = prefs.getBoolean("quickConnect", defaults.quickConnect),
+            psiphon = prefs.getBoolean("psiphon", defaults.psiphon),
+            psiphonRegion = prefs.getString("psiphonRegion", null) ?: defaults.psiphonRegion,
         )
     }
 
     private companion object {
-        const val ROUTES_PREFIX = "routes:"
         const val MASQUE_ATTEMPT_PREFIX = "masqueRegisterTriedAt:"
     }
 }

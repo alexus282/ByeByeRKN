@@ -31,7 +31,9 @@ object VpnNotification : GoBackend.ForegroundNotification {
         val text = when (status) {
             is VpnStatus.Connected -> listOfNotNull(
                 context.getString(R.string.notification_connected),
-                exit?.city(context.resources.configuration.locales[0].language),
+                status.psiphonRegion?.let {
+                    context.getString(R.string.psi_chain) + " · $it"
+                } ?: exit?.city(context.resources.configuration.locales[0].language),
             ).joinToString(" · ")
             is VpnStatus.Working -> context.getString(R.string.status_connecting)
             VpnStatus.Disconnecting -> context.getString(R.string.status_disconnecting)

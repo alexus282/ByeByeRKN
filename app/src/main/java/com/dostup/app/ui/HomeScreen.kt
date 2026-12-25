@@ -33,7 +33,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.runtime.Composable
@@ -72,18 +71,14 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dostup.app.R
 import com.dostup.app.data.RouteCheck
-import com.dostup.app.data.SplitMode
 import com.dostup.app.data.Store
-import com.dostup.app.split.AppCatalog
 import com.dostup.app.system.BackgroundWork
 import com.dostup.app.update.UpdateChecker
 import com.dostup.app.vpn.ExitInfo
 import com.dostup.app.vpn.VpnController
 import com.dostup.app.vpn.VpnStatus
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.extra.SuperSwitch
@@ -94,7 +89,6 @@ fun HomeScreen(
     store: Store,
     updates: UpdateChecker,
     requestConnect: () -> Unit,
-    openApps: () -> Unit,
     openSettings: () -> Unit,
     openUpdate: () -> Unit,
 ) {
@@ -102,6 +96,11 @@ fun HomeScreen(
     val exit by vpn.exit.collectAsStateWithLifecycle()
     val newVersion by updates.newVersion.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val settings by store.settings.collectAsStateWithLifecycle()
+    val location = ExitLocation.entries.firstOrNull { it.name == settings.psiphonRegion } ?: ExitLocation.DE
+    val canChangeLocation = status == VpnStatus.Disconnected || status is VpnStatus.Failed
+    val psiphon = (status as? VpnStatus.Connected)?.let { it.psiphonRegion != null } ?: settings.psiphon
+    val provider = if (psiphon) Provider.PSIPHON else Provider.WARP
     // Only on phones whose makers stop background apps on their own; the fix is in Settings.
     var backgroundAtRisk by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -114,7 +113,9 @@ fun HomeScreen(
         if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) runCatching { buttonFocus.requestFocus() }
     }
     val chips: @Composable ColumnScope.() -> Unit = {
-        SplitChip(store, openApps)
+        ProviderPicker(provider, enabled = status != VpnStatus.Disconnecting) { selected ->
+            vpn.selectProvider(selected == Provider.PSIPHON)
+        }
         newVersion?.let { version ->
             Spacer(Modifier.height(8.dp))
             HomeChip(Icons.Outlined.Info, stringResource(R.string.update_available, version), openUpdate)
@@ -125,10 +126,18 @@ fun HomeScreen(
         }
     }
     val button: @Composable (Dp) -> Unit = { size ->
-        ConnectButton(status, Modifier.focusRequester(buttonFocus), size) {
+        ConnectButton(status, Modifier.focusRequester(buttonFocus), size, psiphon) {
             when (status) {
                 VpnStatus.Disconnected, is VpnStatus.Failed -> requestConnect()
                 else -> vpn.disconnect()
+            }
+        }
+    }
+    val card: @Composable (Boolean) -> Unit = { sheet ->
+        ServerCard(status, vpn, store, exit, sheet, if (psiphon) location else null) { chosen ->
+            if (canChangeLocation) {
+                if (status is VpnStatus.Failed) vpn.disconnect()
+                store.updateSettings { it.copy(psiphonRegion = chosen.name) }
             }
         }
     }
@@ -143,10 +152,10 @@ fun HomeScreen(
                     // A phone on its side is short: a smaller button leaves room for the status.
                     button(150.dp)
                     Spacer(Modifier.height(12.dp))
-                    StatusLine(status)
+                    StatusLine(status, psiphon)
                 }
                 Spacer(Modifier.width(32.dp))
-                Box(Modifier.weight(1f)) { ServerCard(status, vpn, store, exit, sheet = false) }
+                Box(Modifier.weight(1f)) { card(false) }
             }
         } else {
             Column(
@@ -158,9 +167,9 @@ fun HomeScreen(
                 Spacer(Modifier.weight(1f))
                 button(190.dp)
                 Spacer(Modifier.height(36.dp))
-                StatusLine(status)
+                StatusLine(status, psiphon)
                 Spacer(Modifier.weight(1f))
-                ServerCard(status, vpn, store, exit)
+                card(true)
             }
         }
     }
@@ -170,7 +179,7 @@ private val WIDE_LAYOUT_MIN_WIDTH = 600.dp
 
 /** Amnezia-style connect button: a thin ring with a soft glow, a spinning arc while connecting. */
 @Composable
-private fun ConnectButton(status: VpnStatus, modifier: Modifier = Modifier, diameter: Dp = 190.dp, onClick: () -> Unit) {
+private fun ConnectButton(status: VpnStatus, modifier: Modifier, diameter: Dp, psiphon: Boolean, onClick: () -> Unit) {
     val connected = status is VpnStatus.Connected
     val working = status is VpnStatus.Working
     val active by animateFloatAsState(if (connected) 1f else 0f, tween(230), label = "ring")
@@ -209,7 +218,7 @@ private fun ConnectButton(status: VpnStatus, modifier: Modifier = Modifier, diam
                         radius = outer,
                 )
                 val idle = if (focused) Palette.brand else Palette.textSecondary
-                val dim = halo(idle)
+                val dim = halo(if (psiphon) PsiphonRed else idle)
                 val bright = halo(Palette.brand)
                 val style = Stroke(stroke, cap = StrokeCap.Round)
                 onDrawBehind {
@@ -250,14 +259,16 @@ private fun ConnectButton(status: VpnStatus, modifier: Modifier = Modifier, diam
 }
 
 @Composable
-private fun StatusLine(status: VpnStatus) {
+private fun StatusLine(status: VpnStatus, psiphon: Boolean) {
     val now by produceState(System.currentTimeMillis(), status) {
         while (status is VpnStatus.Connected) {
             value = System.currentTimeMillis()
             delay(1000)
         }
     }
-    val (text, color) = when (status) {
+    val (text, color) = if (psiphon && status == VpnStatus.Disconnected) {
+        stringResource(R.string.location_hint) to Palette.textTertiary
+    } else when (status) {
         VpnStatus.Disconnected -> stringResource(R.string.status_idle_hint) to Palette.textTertiary
         VpnStatus.Disconnecting -> "" to Palette.textTertiary
         is VpnStatus.Working -> status.stage to Palette.textTertiary
@@ -289,25 +300,6 @@ private fun StatusLine(status: VpnStatus) {
 }
 
 @Composable
-private fun SplitChip(store: Store, onClick: () -> Unit) {
-    val context = LocalContext.current
-    val settings by store.settings.collectAsStateWithLifecycle()
-    val label by produceState(stringResource(R.string.split_tunnel), settings.splitMode, settings.excludedApps, settings.includedApps) {
-        value = withContext(Dispatchers.IO) {
-            val res = context.resources
-            when (settings.splitMode) {
-                SplitMode.ALL -> res.getString(R.string.split_chip_off)
-                SplitMode.EXCLUDE -> AppCatalog.installedOnly(context, settings.excludedApps).size
-                    .let { res.getQuantityString(R.plurals.split_chip_direct, it, it) }
-                SplitMode.INCLUDE -> AppCatalog.installedOnly(context, settings.includedApps).size
-                    .let { res.getQuantityString(R.plurals.split_chip_only, it, it) }
-            }
-        }
-    }
-    HomeChip(Icons.AutoMirrored.Outlined.List, label, onClick)
-}
-
-@Composable
 private fun HomeChip(icon: ImageVector, label: String, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -328,7 +320,10 @@ private fun HomeChip(icon: ImageVector, label: String, onClick: () -> Unit) {
 
 /** Bottom sheet-like summary of the server, like Amnezia's server drawer. */
 @Composable
-private fun ServerCard(status: VpnStatus, vpn: VpnController, store: Store, exit: ExitInfo?, sheet: Boolean = true) {
+private fun ServerCard(
+    status: VpnStatus, vpn: VpnController, store: Store, exit: ExitInfo?, sheet: Boolean,
+    location: ExitLocation?, onLocation: (ExitLocation) -> Unit,
+) {
     val connected = status as? VpnStatus.Connected
     val custom = store.customConfig != null
     Column(
@@ -337,37 +332,36 @@ private fun ServerCard(status: VpnStatus, vpn: VpnController, store: Store, exit
             .clip(if (sheet) RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp) else RoundedCornerShape(24.dp))
             .background(Palette.bgSurface)
             .animateContentSize(tween(230))
-            .padding(start = 20.dp, end = 20.dp, top = if (sheet) 10.dp else 22.dp, bottom = 18.dp),
+            .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
-        // The handle belongs to a sheet at the bottom of the screen, not to a card beside the button.
-        if (sheet) {
-            Box(
-                Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(2.dp)).background(Palette.bgPanel),
-            )
-            Spacer(Modifier.height(14.dp))
+        if (location != null) {
+            val actual = ExitLocation.entries.firstOrNull { it.name == connected?.psiphonRegion }
+            LocationPicker(actual ?: location, onLocation,
+                enabled = status == VpnStatus.Disconnected || status is VpnStatus.Failed,
+                subtitle = connected?.let { stringResource(R.string.psi_chain) })
+            if (connected != null) {
+                Spacer(Modifier.height(16.dp))
+                ConnectionStats(vpn, connected)
+            }
+            return@Column
         }
-        Text(
-            if (custom) stringResource(R.string.server_custom) else "Cloudflare WARP",
-            color = Palette.textPrimary,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(4.dp))
-        // Where traffic really leaves says more to a person than a server address.
-        val language = LocalConfiguration.current.locales[0].language
-        val place = connected?.let { exit?.city(language) ?: it.endpoint } ?: stringResource(R.string.server_auto)
-        val protocol = if (connected?.masque != null) "MASQUE" else "AmneziaWG"
-        val variant = connected?.masque?.title ?: connected?.obfuscation?.let { stringResource(it.titleRes) }
-        Text(
-            listOfNotNull(place, protocol, variant).joinToString(" · "),
-            color = Palette.textTertiary,
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (connected != null || custom) {
+            val language = LocalConfiguration.current.locales[0].language
+            val place = connected?.let { exit?.city(language) ?: it.endpoint }
+            val protocol = if (connected?.masque != null) "MASQUE" else "AmneziaWG"
+            val variant = connected?.masque?.title ?: connected?.obfuscation?.let { stringResource(it.titleRes) }
+            Text(
+                if (custom) stringResource(R.string.server_custom) else place.orEmpty(),
+                color = Palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                listOfNotNull(place.takeIf { custom }, protocol, variant).joinToString(" · "),
+                color = Palette.textTertiary, fontSize = 14.sp,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (connected != null) {
             Spacer(Modifier.height(16.dp))
             ConnectionStats(vpn, connected)
@@ -375,13 +369,16 @@ private fun ServerCard(status: VpnStatus, vpn: VpnController, store: Store, exit
         if (!custom) {
             val settings by store.settings.collectAsStateWithLifecycle()
             val context = LocalContext.current
-            Spacer(Modifier.height(14.dp))
-            RowDivider()
+            if (connected != null) {
+                Spacer(Modifier.height(14.dp))
+                RowDivider()
+                Spacer(Modifier.height(10.dp))
+            }
             SuperSwitch(
                 title = stringResource(R.string.quick_connect),
                 summary = stringResource(R.string.quick_connect_summary),
                 checked = settings.quickConnect,
-                insideMargin = PaddingValues(top = 12.dp, bottom = 2.dp),
+                insideMargin = PaddingValues(vertical = 7.dp),
                 onCheckedChange = { enabled ->
                     store.updateSettings { it.copy(quickConnect = enabled) }
                     if (status is VpnStatus.Connected || status is VpnStatus.Working) {

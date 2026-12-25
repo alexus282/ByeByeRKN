@@ -11,6 +11,9 @@
 
 ### Готовые библиотеки
 
+Для локальной 0.3.0 используется оригинальная [ca.psiphon.aar](https://github.com/Psiphon-Inc/psiphon-android/blob/c2c043da1208b34d28c3fdeef72b43dcd470dacb/app/libs/ca.psiphon.aar) из psiphon-android, SHA-256 `514af34016689da40d262afc2ab8891ae10ff96b74c788e5c6e86e79d2db50c8`.
+Исходники и условия использования [Psiphon Tunnel Core](https://github.com/Psiphon-Labs/psiphon-tunnel-core). Публичные параметры загрузки подписанного каталога взяты из [Aether](https://github.com/CluvexStudio/Aether/blob/main/aether/src/psiphon.rs).
+
 `tunnel/src/main/jniLibs/*/libwg-go.so` взяты без изменений из APK официального релиза amneziawg-android
 `v3.1.20260814`. SHA-256:
 

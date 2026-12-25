@@ -33,22 +33,18 @@
     <string name="status_connected_unverified">Подключено без проверки трафика · %1$s</string>
     <string name="status_degraded">Лучшего маршрута нет: Telegram может не работать</string>
     <string name="split_tunnel">Раздельный туннель</string>
-    <string name="split_chip_off">Раздельный туннель выключен</string>
-    <plurals name="split_chip_direct">
-        <item quantity="one">Напрямую: %d прил.</item>
-        <item quantity="few">Напрямую: %d прил.</item>
-        <item quantity="many">Напрямую: %d прил.</item>
-        <item quantity="other">Напрямую: %d прил.</item>
-    </plurals>
-    <plurals name="split_chip_only">
-        <item quantity="one">Через VPN только %d прил.</item>
-        <item quantity="few">Через VPN только %d прил.</item>
-        <item quantity="many">Через VPN только %d прил.</item>
-        <item quantity="other">Через VPN только %d прил.</item>
-    </plurals>
+    <string name="choose_provider">Способ подключения</string>
+    <string name="provider_warp_hint">Для быстрого соединения</string>
+    <string name="provider_psiphon_hint">Для зарубежных сервисов</string>
+    <string name="menu_expanded">Развёрнуто</string>
+    <string name="menu_collapsed">Свёрнуто</string>
+    <string name="status_reconnecting">Переподключение…</string>
+    <string name="location_label">Локация</string>
+    <string name="choose_location">Выбор локации</string>
+    <string name="location_auto">Автовыбор</string>
+    <string name="location_hint">Выберите страну или включите автовыбор</string>
     <string name="update_available">Доступна версия %1$s</string>
     <string name="server_custom">Свой конфиг</string>
-    <string name="server_auto">Сервер выберется автоматически</string>
     <string name="stat_response">Отклик</string>
     <string name="stat_download">Приём</string>
     <string name="stat_upload">Отдача</string>
@@ -261,4 +257,8 @@
     <string name="share_start">Запустить точку Wi-Fi</string>
     <string name="share_system">Настройки точки доступа Android</string>
     <string name="share_unavailable">Android не разрешил запуск. Проверьте разрешения или включите точку доступа вручную.</string>
+    <string name="psi_chain">WARP → Psiphon</string>
+    <string name="psi_warp_unavailable">Для Psiphon нужен WARP. Не удалось подключиться к WARP.</string>
+    <string name="psi_unsupported">Связка WARP и Psiphon недоступна на этом устройстве.</string>
+    <string name="psi_failed">Не удалось подключиться к Psiphon в выбранной стране</string>
 </resources>

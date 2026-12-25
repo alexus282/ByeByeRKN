@@ -20,18 +20,18 @@
     <string name="status_connected_unverified">Connected without a traffic check · %1$s</string>
     <string name="status_degraded">No better route found: Telegram may not work</string>
     <string name="split_tunnel">Split tunnelling</string>
-    <string name="split_chip_off">Split tunnelling is off</string>
-    <plurals name="split_chip_direct">
-        <item quantity="one">Direct: %d app</item>
-        <item quantity="other">Direct: %d apps</item>
-    </plurals>
-    <plurals name="split_chip_only">
-        <item quantity="one">Only %d app through the VPN</item>
-        <item quantity="other">Only %d apps through the VPN</item>
-    </plurals>
+    <string name="choose_provider">Connection method</string>
+    <string name="provider_warp_hint">For a quick connection</string>
+    <string name="provider_psiphon_hint">For services abroad</string>
+    <string name="menu_expanded">Expanded</string>
+    <string name="menu_collapsed">Collapsed</string>
+    <string name="status_reconnecting">Reconnecting…</string>
+    <string name="location_label">Location</string>
+    <string name="choose_location">Choose a location</string>
+    <string name="location_auto">Automatic</string>
+    <string name="location_hint">Choose a country or select Automatic</string>
     <string name="update_available">Version %1$s is available</string>
     <string name="server_custom">Own config</string>
-    <string name="server_auto">The server is picked automatically</string>
     <string name="stat_response">Response</string>
     <string name="stat_download">Download</string>
     <string name="stat_upload">Upload</string>
@@ -244,4 +244,8 @@
     <string name="share_start">Start Wi-Fi hotspot</string>
     <string name="share_system">Android hotspot settings</string>
     <string name="share_unavailable">Android could not start the hotspot. Check permissions or enable it manually.</string>
+    <string name="psi_chain">WARP → Psiphon</string>
+    <string name="psi_warp_unavailable">Psiphon requires WARP. Could not connect to WARP.</string>
+    <string name="psi_unsupported">WARP with Psiphon is unavailable on this device.</string>
+    <string name="psi_failed">Could not connect to Psiphon in the selected country</string>
 </resources>

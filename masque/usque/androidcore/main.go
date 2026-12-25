@@ -34,14 +34,16 @@ import (
 
 // Config is what the app sends on stdin.
 type Config struct {
-	WaitTelegram   bool   `json:"wait_telegram"`
-	AWG            string `json:"awg"`
-	PrivateKey     string `json:"private_key"`      // base64 DER of a P-256 key, PKCS#8 or SEC 1
-	EndpointPubKey string `json:"endpoint_pub_key"` // PEM, the server key to pin
-	Endpoint       string `json:"endpoint"`         // ip:port
-	HTTP2          bool   `json:"http2"`            // TCP and HTTP/2 instead of QUIC and HTTP/3
-	SNI            string `json:"sni"`
-	MTU            int    `json:"mtu"`
+	UpstreamToken  string   `json:"upstream_token"`
+	Addresses      []string `json:"addresses"`
+	WaitTelegram   bool     `json:"wait_telegram"`
+	AWG            string   `json:"awg"`
+	PrivateKey     string   `json:"private_key"`      // base64 DER of a P-256 key, PKCS#8 or SEC 1
+	EndpointPubKey string   `json:"endpoint_pub_key"` // PEM, the server key to pin
+	Endpoint       string   `json:"endpoint"`         // ip:port
+	HTTP2          bool     `json:"http2"`            // TCP and HTTP/2 instead of QUIC and HTTP/3
+	SNI            string   `json:"sni"`
+	MTU            int      `json:"mtu"`
 }
 
 const (
@@ -73,10 +75,6 @@ func run(cfg Config, socketPath string, updates *json.Decoder) error {
 	if err != nil {
 		return err
 	}
-	tun, err := app.receiveTun()
-	if err != nil {
-		return err
-	}
 	api.SocketControl = app.protectControl
 
 	mtu := cfg.MTU
@@ -87,13 +85,21 @@ func run(cfg Config, socketPath string, updates *json.Decoder) error {
 	defer cancel()
 	stopOnSignal(cancel)
 	stopWhenOrphaned(cancel)
-	device := &countingDevice{file: tun}
-	if cfg.WaitTelegram {
-		device.waitTelegram = true
+	device := &countingDevice{}
+	if cfg.UpstreamToken != "" {
+		// In a chain, only Psiphon may read the Android TUN.
+		if err := device.startUpstream(ctx, cfg, mtu); err != nil {
+			return err
+		}
+	} else {
+		device.file, err = app.receiveTun()
+		if err != nil {
+			return err
+		}
+		device.waitTelegram = cfg.WaitTelegram
+		go device.telegramUpdates(ctx, updates, mtu)
+		defer device.stopTelegram()
 	}
-	// With the switch enabled, wait for the proxy list while WARP connects.
-	go device.telegramUpdates(ctx, updates, mtu)
-	defer device.stopTelegram()
 	go reportStats(ctx, device)
 	if cfg.AWG != "" {
 		return runAWG(ctx, app, device, cfg.AWG, mtu)
@@ -206,6 +212,7 @@ func (a *appConn) protectControl(_, _ string, c syscall.RawConn) error {
 
 // countingDevice is the VPN interface, counting bytes the way the app shows them.
 type countingDevice struct {
+	upstream     *warpInterface
 	file         *os.File
 	routeMu      sync.Mutex
 	waitTelegram bool
@@ -303,6 +310,12 @@ func (d *countingDevice) pendingDirect(buf []byte) int {
 }
 
 func (d *countingDevice) ReadPacket(buf []byte) (int, error) {
+	if d.upstream != nil {
+		var sizes [1]int
+		_, err := d.upstream.Read([][]byte{buf}, sizes[:], 0)
+		d.tx.Add(uint64(sizes[0]))
+		return sizes[0], err
+	}
 	for {
 		if n := d.pendingDirect(buf); n > 0 {
 			d.tx.Add(uint64(n))
@@ -320,7 +333,13 @@ func (d *countingDevice) ReadPacket(buf []byte) (int, error) {
 }
 
 func (d *countingDevice) WritePacket(pkt []byte) error {
-	if _, err := d.file.Write(pkt); err != nil {
+	var err error
+	if d.upstream != nil {
+		_, err = d.upstream.Write([][]byte{pkt}, 0)
+	} else {
+		_, err = d.file.Write(pkt)
+	}
+	if err != nil {
 		return err
 	}
 	d.rx.Add(uint64(len(pkt)))
@@ -399,6 +418,7 @@ func stopWhenOrphaned(cancel context.CancelFunc) {
 }
 
 type event struct {
+	Port  int    `json:"port,omitempty"`
 	Event string `json:"event"`
 	Proxy string `json:"proxy,omitempty"`
 	Error string `json:"error,omitempty"`

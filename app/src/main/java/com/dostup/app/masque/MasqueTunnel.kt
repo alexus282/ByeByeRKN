@@ -15,6 +15,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileDescriptor
 import java.io.IOException
+import java.util.UUID
 import kotlin.concurrent.thread
 
 /**
@@ -23,16 +24,29 @@ import kotlin.concurrent.thread
  * VPN interface, and excluding each of its sockets from the VPN (VpnService.protect), without
  * which the tunnel would route into itself. The core reports on stdout, one JSON object a line.
  */
-class MasqueTunnel(private val context: Context, private val onTelegramConfirmed: (String) -> Unit) {
+class MasqueTunnel(
+    private val context: Context,
+    private val onDisconnected: () -> Unit,
+    private val onTelegramConfirmed: (String) -> Unit,
+) {
     private val binary = File(context.applicationInfo.nativeLibraryDir, BINARY)
     private val socketFile = File(context.noBackupFilesDir, "masque.sock")
 
-    private var process: Process? = null
+    @Volatile private var process: Process? = null
     private var server: LocalServerSocket? = null
     private var tun: ParcelFileDescriptor? = null
+    internal val tunFd get() = requireNotNull(tun).fd
+    @Volatile internal var upstreamPort = 0
+        private set
+    internal var upstreamToken = ""
+        private set
 
     @Volatile var connected = false
-        private set
+        private set(value) {
+            val lost = field && !value
+            field = value
+            if (lost) onDisconnected()
+        }
     @Volatile var lastError: String? = null
         private set
     @Volatile var rx = 0L
@@ -52,12 +66,14 @@ class MasqueTunnel(private val context: Context, private val onTelegramConfirmed
         mtu: Int,
         endpoint: String = "${account.endpointV4}:$PORT",
         waitForTelegramRoute: Boolean = false,
+        upstream: Boolean = false,
     ) {
-        startCore(tun, coreConfig(account, route, sni, mtu, endpoint).put("wait_telegram", waitForTelegramRoute))
+        val addresses = if (upstream) listOf(account.addressV4, account.addressV6) else emptyList()
+        startCore(tun, coreConfig(account, route, sni, mtu, endpoint).put("wait_telegram", waitForTelegramRoute), addresses)
     }
 
-    fun startAwg(tun: ParcelFileDescriptor, config: String, mtu: Int) {
-        startCore(tun, JSONObject().put("awg", config).put("mtu", mtu).put("wait_telegram", true))
+    fun startAwg(tun: ParcelFileDescriptor, config: String, mtu: Int, addresses: List<String> = emptyList()) {
+        startCore(tun, JSONObject().put("awg", config).put("mtu", mtu).put("wait_telegram", addresses.isEmpty()), addresses)
     }
 
     private fun Process.send(message: JSONObject) {
@@ -83,8 +99,12 @@ class MasqueTunnel(private val context: Context, private val onTelegramConfirmed
     }
 
     @Synchronized
-    private fun startCore(tun: ParcelFileDescriptor, config: JSONObject) {
+    private fun startCore(tun: ParcelFileDescriptor, config: JSONObject, addresses: List<String>) {
         stop()
+        if (addresses.isNotEmpty()) {
+            upstreamToken = UUID.randomUUID().toString()
+            config.put("upstream_token", upstreamToken).put("addresses", JSONArray(addresses))
+        }
         connected = false
         lastError = null
         rx = 0
@@ -132,6 +152,8 @@ class MasqueTunnel(private val context: Context, private val onTelegramConfirmed
         server = null
         runCatching { tun?.close() }
         tun = null
+        upstreamPort = 0
+        upstreamToken = ""
         socketFile.delete()
         connected = false
     }
@@ -178,9 +200,10 @@ class MasqueTunnel(private val context: Context, private val onTelegramConfirmed
     private fun readEvents(process: Process) {
         runCatching {
             process.inputStream.bufferedReader().forEachLine { line ->
-                    if (this.process !== process) return@forEachLine
+                if (this.process !== process) return@forEachLine
                 val event = runCatching { JSONObject(line) }.getOrNull() ?: return@forEachLine
                 when (event.optString("event")) {
+                    "upstream" -> upstreamPort = event.getInt("port")
                     "telegram-confirmed" -> event.optString("proxy").takeIf { it.isNotBlank() }?.let(onTelegramConfirmed)
                     "connected" -> {
                         connected = true

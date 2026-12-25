@@ -22,19 +22,19 @@ internal object VpnResponse {
         .callTimeout(3, TimeUnit.SECONDS)
         .build()
 
-    suspend fun measure(factory: SocketFactory, url: String): Long? {
+    suspend fun measure(factory: SocketFactory, url: String, expectWarp: Boolean = true): Long? {
         // Reuse TLS within these three requests only, never across VPN sessions.
         val pool = ConnectionPool(1, 5, TimeUnit.SECONDS)
         val client = base.newBuilder().socketFactory(factory).connectionPool(pool).build()
         val request = Request.Builder().url(url).header("Cache-Control", "no-cache").build()
         return try {
-            median(List(3) { sample(client.newCall(request)) })
+            median(List(3) { sample(client.newCall(request), expectWarp) })
         } finally {
             pool.evictAll()
         }
     }
 
-    private suspend fun sample(call: Call): Long? = suspendCancellableCoroutine { result ->
+    private suspend fun sample(call: Call, expectWarp: Boolean): Long? = suspendCancellableCoroutine { result ->
         result.invokeOnCancellation { call.cancel() }
         val start = System.nanoTime()
         call.enqueue(object : Callback {
@@ -43,7 +43,7 @@ internal object VpnResponse {
             override fun onResponse(call: Call, response: Response) {
                 val ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
                 val verified = runCatching {
-                    response.use { it.isSuccessful && ExitInfo.parse(it.body?.string().orEmpty())?.warp == true }
+                    response.use { it.isSuccessful && ExitInfo.parse(it.body?.string().orEmpty())?.warp == expectWarp }
                 }.getOrDefault(false)
                 result.resume(ms.takeIf { verified })
             }

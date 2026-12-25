@@ -20,18 +20,18 @@
     <string name="status_connected_unverified">متصل، بدون بررسی ترافیک · \u2068%1$s\u2069</string>
     <string name="status_degraded">مسیر بهتری پیدا نشد: ممکن است تلگرام کار نکند</string>
     <string name="split_tunnel">مسیریابی تفکیکی</string>
-    <string name="split_chip_off">مسیریابی تفکیکی خاموش است</string>
-    <plurals name="split_chip_direct">
-        <item quantity="one">اتصال مستقیم: %d برنامه</item>
-        <item quantity="other">اتصال مستقیم: %d برنامه</item>
-    </plurals>
-    <plurals name="split_chip_only">
-        <item quantity="one">فقط %d برنامه از طریق VPN</item>
-        <item quantity="other">فقط %d برنامه از طریق VPN</item>
-    </plurals>
+    <string name="choose_provider">روش اتصال</string>
+    <string name="provider_warp_hint">برای اتصال سریع</string>
+    <string name="provider_psiphon_hint">برای دسترسی به سرویس‌های خارجی</string>
+    <string name="menu_expanded">باز</string>
+    <string name="menu_collapsed">بسته</string>
+    <string name="status_reconnecting">اتصال مجدد…</string>
+    <string name="location_label">موقعیت</string>
+    <string name="choose_location">انتخاب موقعیت</string>
+    <string name="location_auto">انتخاب خودکار</string>
+    <string name="location_hint">کشوری را انتخاب کنید یا انتخاب خودکار را فعال کنید</string>
     <string name="update_available">نسخهٔ \u2068%1$s\u2069 در دسترس است</string>
     <string name="server_custom">پیکربندی شخصی</string>
-    <string name="server_auto">سرور به‌صورت خودکار انتخاب می‌شود</string>
     <string name="stat_response">تأخیر</string>
     <string name="stat_download">دانلود</string>
     <string name="stat_upload">آپلود</string>
@@ -244,4 +244,8 @@
     <string name="share_start">روشن کردن نقطه اتصال Wi-Fi</string>
     <string name="share_system">تنظیمات نقطه اتصال اندروید</string>
     <string name="share_unavailable">اندروید نتوانست نقطه اتصال را روشن کند. مجوزها را بررسی کنید یا آن را دستی روشن کنید.</string>
+    <string name="psi_chain">WARP → Psiphon</string>
+    <string name="psi_warp_unavailable">سایفون به WARP نیاز دارد. اتصال به WARP برقرار نشد.</string>
+    <string name="psi_unsupported">امکان استفاده از سایفون از طریق WARP در این دستگاه وجود ندارد.</string>
+    <string name="psi_failed">اتصال به سایفون در کشور انتخابی ممکن نشد</string>
 </resources>

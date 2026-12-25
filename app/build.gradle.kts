@@ -20,8 +20,8 @@ android {
         applicationId = "com.dostup.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.2.4"
+        versionCode = 10
+        versionName = "0.3.0"
         // The GitHub repository to look for new releases in, as owner/repo. Empty turns the check off.
         buildConfigField("String", "RELEASES_REPO", "\"${providers.gradleProperty("releasesRepo").getOrElse("")}\"")
     }
@@ -78,6 +78,7 @@ kotlin {
 
 dependencies {
     implementation(project(":tunnel"))
+    implementation(files("libs/ca.psiphon.aar"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
