@@ -25,7 +25,9 @@ with WARP, picks a server and connection settings, and reconnects automatically 
 **Latest release — 0.2.4 Beta.** [Download the APK](https://github.com/alexus282/ByeByeRKN/releases/download/v0.2.4/ByeByeRKN-0.2.4.apk) · [Release notes](https://github.com/alexus282/ByeByeRKN/releases/tag/v0.2.4)
 
 <p align="center">
-  <img src="art/screenshot-home.webp" width="280" alt="App home screen">
+  <img src="art/home-en.png" width="31%" alt="Home screen with Quick Connect enabled">
+  <img src="art/connected-en.png" width="31%" alt="WARP connection with response time and live transfer speeds">
+  <img src="art/settings-en.png" width="31%" alt="Settings for the Telegram proxy and VPN sharing">
 </p>
 
 ## Features

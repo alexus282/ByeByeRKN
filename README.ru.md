@@ -26,7 +26,9 @@ Android-клиент Cloudflare WARP на базе протокола AmneziaWG.
 **Последний релиз — 0.2.4 Beta.** [Скачать APK](https://github.com/alexus282/ByeByeRKN/releases/download/v0.2.4/ByeByeRKN-0.2.4.apk) · [Что нового](https://github.com/alexus282/ByeByeRKN/releases/tag/v0.2.4)
 
 <p align="center">
-  <img src="art/screenshot-home.webp" width="280" alt="Главный экран приложения">
+  <img src="art/home-en.png" width="31%" alt="Главный экран с включённым быстрым подключением">
+  <img src="art/connected-en.png" width="31%" alt="Отклик и скорость приёма и отдачи при активном WARP">
+  <img src="art/settings-en.png" width="31%" alt="Настройки прокси для Telegram и раздачи VPN">
 </p>
 
 ## Возможности

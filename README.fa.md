@@ -27,7 +27,9 @@
 **آخرین نسخهٔ بتا ۰٫۲٫۴ است.** [دانلود APK](https://github.com/alexus282/ByeByeRKN/releases/download/v0.2.4/ByeByeRKN-0.2.4.apk) · [یادداشت‌های انتشار](https://github.com/alexus282/ByeByeRKN/releases/tag/v0.2.4)
 
 <p align="center">
-  <img src="art/screenshot-home.webp" width="280" alt="صفحهٔ اصلی برنامه">
+  <img src="art/home-en.png" width="31%" alt="صفحهٔ اصلی با اتصال سریع فعال">
+  <img src="art/connected-en.png" width="31%" alt="زمان پاسخ و سرعت لحظه‌ای دانلود و آپلود هنگام اتصال به WARP">
+  <img src="art/settings-en.png" width="31%" alt="تنظیمات پروکسی تلگرام و اشتراک‌گذاری VPN">
 </p>
 
 ## امکانات
