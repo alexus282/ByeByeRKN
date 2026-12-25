@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,14 +44,12 @@ import com.dostup.app.awg.Obfuscation
 import com.dostup.app.awg.QuicMask
 import com.dostup.app.data.DnsOption
 import com.dostup.app.data.Store
-import com.dostup.app.share.ShareProxy
-import com.dostup.app.share.TetherInterfaces
 import com.dostup.app.system.BackgroundWork
 import com.dostup.app.tile.ToggleTileService
+import com.dostup.app.update.UpdateChecker
 import com.dostup.app.vpn.VpnController
 import com.dostup.app.warp.WarpApiException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.amnezia.awg.config.Config
@@ -72,12 +69,10 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.StringReader
 
-private const val SHARE_REFRESH_MS = 3_000L
-
 private val ENDPOINT_PATTERN = Regex("""^(\[[0-9a-fA-F:]+]|[\w.\-]+):\d{1,5}$""")
 
 @Composable
-fun SettingsScreen(vpn: VpnController, store: Store) {
+fun SettingsScreen(vpn: VpnController, store: Store, updates: UpdateChecker, requestConnect: () -> Unit, openUpdate: () -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -97,14 +92,6 @@ fun SettingsScreen(vpn: VpnController, store: Store) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { batteryOk = BackgroundWork.batteryUnrestricted(context) }
     val autostart = remember { BackgroundWork.autostartIntent(context) }
     val makerBattery = remember { BackgroundWork.makerBatteryIntent(context) }
-    var shareAddresses by remember { mutableStateOf(emptyList<String>()) }
-    // A hotspot can be switched on while this screen is open.
-    LaunchedEffect(settings.shareVpn) {
-        while (settings.shareVpn) {
-            shareAddresses = withContext(Dispatchers.IO) { TetherInterfaces.addresses(context).mapNotNull { it.hostAddress } }
-            delay(SHARE_REFRESH_MS)
-        }
-    }
     val scrollBehavior = MiuixScrollBehavior()
 
     fun withConfig(action: (String) -> Unit) {
@@ -215,33 +202,7 @@ fun SettingsScreen(vpn: VpnController, store: Store) {
 
             item {
                 SectionTitle(stringResource(R.string.section_share))
-                SectionCard {
-                    SuperSwitch(
-                        title = stringResource(R.string.share_vpn),
-                        summary = stringResource(R.string.share_vpn_summary),
-                        checked = settings.shareVpn,
-                        onCheckedChange = { on -> store.updateSettings { it.copy(shareVpn = on) } },
-                        insideMargin = RowMargin,
-                    )
-                    if (settings.shareVpn) {
-                        RowDivider()
-                        BasicComponent(
-                            title = stringResource(R.string.share_address),
-                            summary = if (shareAddresses.isEmpty()) {
-                                stringResource(R.string.share_no_hotspot)
-                            } else {
-                                shareAddresses.joinToString("\n") { "$it:${ShareProxy.DEFAULT_PORT}" } + "\n" + stringResource(R.string.share_protocols)
-                            },
-                            insideMargin = RowMargin,
-                        )
-                        RowDivider()
-                        BasicComponent(
-                            title = stringResource(R.string.share_how),
-                            summary = stringResource(R.string.share_how_summary),
-                            insideMargin = RowMargin,
-                        )
-                    }
-                }
+                ShareCard(settings.shareVpn, requestConnect)
             }
 
             item {
@@ -396,6 +357,16 @@ fun SettingsScreen(vpn: VpnController, store: Store) {
                         summary = "AmneziaWG ${vpn.awgVersion}",
                         insideMargin = RowMargin,
                     )
+                    if (updates.enabled) {
+                        val version by updates.newVersion.collectAsStateWithLifecycle()
+                        RowDivider()
+                        SuperArrow(
+                            title = stringResource(R.string.update_check),
+                            summary = version?.let { stringResource(R.string.update_available, it) },
+                            insideMargin = RowMargin,
+                            onClick = openUpdate,
+                        )
+                    }
                     // Android 13+ keeps a language per app; older versions follow the system language.
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         RowDivider()
@@ -524,7 +495,7 @@ private fun SniDialog(show: Boolean, current: String, onDismiss: () -> Unit, onS
 }
 
 @Composable
-private fun DialogButtons(confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun DialogButtons(confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         TextButton(text = stringResource(R.string.cancel), onClick = onDismiss, modifier = Modifier.weight(1f))
         TextButton(
