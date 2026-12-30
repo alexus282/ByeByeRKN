@@ -13,6 +13,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.dostup.app.DostupApp
 import com.dostup.app.R
+import com.dostup.app.ui.AppLocale
 import com.dostup.app.ui.MainActivity
 import com.dostup.app.vpn.VpnStatus
 import kotlinx.coroutines.CoroutineScope
@@ -59,12 +60,13 @@ class ToggleTileService : TileService() {
             else -> Tile.STATE_INACTIVE
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val localized = AppLocale.localized(this)
             tile.subtitle = when (status) {
-                is VpnStatus.Connected -> getString(R.string.notification_connected)
-                is VpnStatus.Working -> getString(R.string.status_connecting)
-                VpnStatus.Disconnecting -> getString(R.string.status_disconnecting)
-                is VpnStatus.Failed -> getString(R.string.tile_error)
-                VpnStatus.Disconnected -> getString(R.string.tile_disconnected)
+                is VpnStatus.Connected -> localized.getString(if (status.offline) R.string.status_no_internet else R.string.notification_connected)
+                is VpnStatus.Working -> localized.getString(R.string.status_connecting)
+                VpnStatus.Disconnecting -> localized.getString(R.string.status_disconnecting)
+                is VpnStatus.Failed -> localized.getString(R.string.tile_error)
+                VpnStatus.Disconnected -> localized.getString(R.string.tile_disconnected)
             }
         }
         tile.updateTile()

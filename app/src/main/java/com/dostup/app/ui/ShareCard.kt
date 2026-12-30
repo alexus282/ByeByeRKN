@@ -24,9 +24,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.extra.SuperArrow
-import top.yukonga.miuix.kmp.extra.SuperSwitch
 
 @Composable
 internal fun ShareCard(enabled: Boolean, requestConnect: () -> Unit) {
@@ -66,65 +63,66 @@ internal fun ShareCard(enabled: Boolean, requestConnect: () -> Unit) {
     }
 
     SectionCard {
-        SuperSwitch(
+        SettingSwitch(
             title = stringResource(R.string.share_vpn),
             summary = stringResource(R.string.share_vpn_summary),
             checked = enabled,
+            icon = R.drawable.ic_share_vpn,
             onCheckedChange = { on ->
                 if (on) start() else {
                     app.store.updateSettings { it.copy(shareVpn = false) }
                     hotspot.stop()
                 }
             },
-            insideMargin = RowMargin,
         )
         if (!enabled) return@SectionCard
         val wifi = state as? Hotspot.State.Active
         if (wifi != null) {
             RowDivider()
-            BasicComponent(
+            SettingRow(
                 title = stringResource(R.string.share_wifi_name, wifi.ssid),
                 summary = stringResource(R.string.share_password, wifi.password),
-                insideMargin = RowMargin,
             )
         }
         RowDivider()
         when {
-            failed -> BasicComponent(title = stringResource(R.string.share_failed), insideMargin = RowMargin)
-            status == VpnStatus.Disconnected || status is VpnStatus.Failed -> SuperArrow(
-                title = stringResource(R.string.share_connect), onClick = { start() }, insideMargin = RowMargin,
+            failed -> SettingRow(title = stringResource(R.string.share_failed))
+            status == VpnStatus.Disconnected || status is VpnStatus.Failed -> SettingArrow(
+                title = stringResource(R.string.share_connect),
+                onClick = { start() },
             )
-            status !is VpnStatus.Connected || state == Hotspot.State.Starting -> BasicComponent(
-                title = stringResource(R.string.share_starting), insideMargin = RowMargin,
+            status !is VpnStatus.Connected || state == Hotspot.State.Starting -> SettingRow(
+                title = stringResource(R.string.share_starting),
             )
-            addresses.isNotEmpty() -> BasicComponent(
+            addresses.isNotEmpty() -> SettingRow(
                 title = stringResource(R.string.share_address),
                 summary = addresses.joinToString("\n") { "$it:${ShareProxy.DEFAULT_PORT}" } +
                     "\n" + stringResource(R.string.share_protocols),
-                insideMargin = RowMargin,
             )
-            else -> SuperArrow(
+            else -> SettingArrow(
                 title = stringResource(R.string.share_start),
                 summary = stringResource(if (state == Hotspot.State.Unavailable) R.string.share_unavailable else R.string.share_no_hotspot),
-                onClick = { start() }, insideMargin = RowMargin,
+                onClick = { start() },
             )
         }
         if (wifi == null && state != Hotspot.State.Starting && addresses.isEmpty()) {
             RowDivider()
-            SuperArrow(
-                title = stringResource(R.string.share_system), insideMargin = RowMargin,
+            SettingArrow(
+                title = stringResource(R.string.share_system),
                 onClick = {
-                    val opened = listOf("android.settings.TETHER_SETTINGS", Settings.ACTION_WIRELESS_SETTINGS,
-                        Settings.ACTION_SETTINGS).any { runCatching { context.startActivity(Intent(it)) }.isSuccess }
+                    val opened = listOf(
+                        "android.settings.TETHER_SETTINGS",
+                        Settings.ACTION_WIRELESS_SETTINGS,
+                        Settings.ACTION_SETTINGS,
+                    ).any { runCatching { context.startActivity(Intent(it)) }.isSuccess }
                     if (!opened) Toast.makeText(context, R.string.err_open_link, Toast.LENGTH_SHORT).show()
                 },
             )
         }
         RowDivider()
-        BasicComponent(
+        SettingRow(
             title = stringResource(R.string.share_how),
             summary = stringResource(R.string.share_how_summary),
-            insideMargin = RowMargin,
         )
     }
 }

@@ -7,6 +7,7 @@ package org.amnezia.awg.backend;
 
 import android.content.Context;
 import android.content.Intent;
+import android.net.IpPrefix;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.system.OsConstants;
@@ -23,6 +24,7 @@ import org.amnezia.awg.crypto.Key;
 import org.amnezia.awg.crypto.KeyFormatException;
 import org.amnezia.awg.util.NonNullForAll;
 
+import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.util.Collections;
 import java.util.Set;
@@ -47,6 +49,8 @@ public final class GoBackend implements Backend {
     private static final String TAG = "AmneziaWG/GoBackend";
     @Nullable private static AlwaysOnCallback alwaysOnCallback;
     @Nullable private static ForegroundNotification foregroundNotification;
+    /** Dostup: whether local network / multicast / discovery ranges bypass the VPN tunnel. */
+    private static volatile boolean bypassLan = true;
     private static GhettoCompletableFuture<VpnService> vpnService = new GhettoCompletableFuture<>();
     private final Context context;
     @Nullable private Config currentConfig;
@@ -77,11 +81,28 @@ public final class GoBackend implements Backend {
         alwaysOnCallback = cb;
     }
 
+    /** Dostup: controls whether LAN, multicast and discovery traffic bypasses the VPN tunnel. */
+    public static void setBypassLan(final boolean enabled) {
+        bypassLan = enabled;
+    }
+
     /**
      * Dostup: routes {@code socket} around the running tunnel, so endpoints can be probed
      * without bringing the VPN down. Returns false when no VpnService is running.
      */
     public static boolean protectSocket(final java.net.DatagramSocket socket) {
+        try {
+            return vpnService.get(0, TimeUnit.NANOSECONDS).protect(socket);
+        } catch (final Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Dostup: routes TCP {@code socket} around the running tunnel, so connectivity checks can
+     * bypass a stalled VPN without bringing it down. Returns false when no VpnService is running.
+     */
+    public static boolean protectSocket(final java.net.Socket socket) {
         try {
             return vpnService.get(0, TimeUnit.NANOSECONDS).protect(socket);
         } catch (final Exception e) {
@@ -496,11 +517,32 @@ public final class GoBackend implements Backend {
             builder.addSearchDomain(dnsSearchDomain);
 
         boolean sawDefaultRoute = false;
+        boolean sawDefaultV4 = false;
+        boolean sawDefaultV6 = false;
+        final boolean excludeLan = bypassLan;
         for (final Peer peer : config.getPeers()) {
             for (final InetNetwork addr : peer.getAllowedIps()) {
-                if (addr.getMask() == 0)
+                if (addr.getMask() == 0) {
                     sawDefaultRoute = true;
+                    final boolean isV4 = addr.getAddress() instanceof Inet4Address;
+                    if (isV4) sawDefaultV4 = true; else sawDefaultV6 = true;
+                    if (excludeLan && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        for (final InetNetwork pub : isV4 ? LanBypassRoutes.PUBLIC_V4 : LanBypassRoutes.PUBLIC_V6)
+                            builder.addRoute(pub.getAddress(), pub.getMask());
+                        continue;
+                    }
+                }
                 builder.addRoute(addr.getAddress(), addr.getMask());
+            }
+        }
+        if (excludeLan && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (sawDefaultV4) {
+                for (final InetNetwork lan : LanBypassRoutes.EXCLUDED_V4)
+                    builder.excludeRoute(new IpPrefix(lan.getAddress(), lan.getMask()));
+            }
+            if (sawDefaultV6) {
+                for (final InetNetwork lan : LanBypassRoutes.EXCLUDED_V6)
+                    builder.excludeRoute(new IpPrefix(lan.getAddress(), lan.getMask()));
             }
         }
 

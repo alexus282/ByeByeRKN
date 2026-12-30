@@ -8,6 +8,7 @@
          colour when it picks the splash screen background, and falls back to white. -->
     <style name="Theme.Dostup" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/app_background</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="28">shortEdges</item>
     </style>
 
     <!-- Shown while the process starts. MainActivity switches to Theme.Dostup in onCreate. -->

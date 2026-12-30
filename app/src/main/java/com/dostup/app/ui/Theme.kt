@@ -1,9 +1,70 @@
 package com.dostup.app.ui
 
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.dostup.app.R
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.TextStyles
 import top.yukonga.miuix.kmp.theme.darkColorScheme
+import top.yukonga.miuix.kmp.theme.defaultTextStyles
+
+/** Vazirmatn font family bundled for crisp Persian typography alongside clean Latin/digit rendering. */
+val Vazirmatn = FontFamily(
+    Font(R.font.vazirmatn_regular, FontWeight.Normal),
+    Font(R.font.vazirmatn_medium, FontWeight.Medium),
+    Font(R.font.vazirmatn_semibold, FontWeight.SemiBold),
+    Font(R.font.vazirmatn_bold, FontWeight.Bold),
+)
+
+private val CenteredTextPlatformStyle = PlatformTextStyle(includeFontPadding = false)
+private val CenteredLineHeightStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.Both,
+)
+// Vazirmatn's tall Arabic ascent (+2100/-1100) pulls Persian glyphs slightly below geometric box center;
+// apply Vazirmatn + optical lift only in Persian (RTL), keeping native Roboto centered in English & Russian.
+private val PersianOpticalShift = BaselineShift(0.06f)
+
+private fun TextStyle.applyLocaleTypography(direction: TextDirection): TextStyle {
+    val persian = direction == TextDirection.Rtl
+    return copy(
+        fontFamily = if (persian) Vazirmatn else FontFamily.Default,
+        textDirection = direction,
+        platformStyle = CenteredTextPlatformStyle,
+        lineHeightStyle = CenteredLineHeightStyle,
+        baselineShift = if (persian) PersianOpticalShift else BaselineShift.None,
+    )
+}
+
+private fun TextStyles.withTypography(direction: TextDirection): TextStyles = copy(
+    main = main.applyLocaleTypography(direction),
+    paragraph = paragraph.applyLocaleTypography(direction),
+    body1 = body1.applyLocaleTypography(direction),
+    body2 = body2.applyLocaleTypography(direction),
+    button = button.applyLocaleTypography(direction),
+    footnote1 = footnote1.applyLocaleTypography(direction),
+    footnote2 = footnote2.applyLocaleTypography(direction),
+    headline1 = headline1.applyLocaleTypography(direction),
+    headline2 = headline2.applyLocaleTypography(direction),
+    subtitle = subtitle.applyLocaleTypography(direction),
+    title1 = title1.applyLocaleTypography(direction),
+    title2 = title2.applyLocaleTypography(direction),
+    title3 = title3.applyLocaleTypography(direction),
+    title4 = title4.applyLocaleTypography(direction),
+)
 
 /** Dark palette: AmneziaVPN-like near-black surfaces with ByeByeRKN's own cyan accent. */
 object Palette {
@@ -16,12 +77,18 @@ object Palette {
     val textSecondary = Color(0xFFE4E4E7)
     val textTertiary = Color(0xFFA1A1AA)
     val textQuaternary = Color(0xFF86868F)
-    /** ByeByeRKN brand cyan: the connected ring, accent text and active controls. */
+    /** ByeByeRKN brand cyan: connecting arc, accent text and active controls. */
     val brand = Color(0xFF00D5FE)
     val brandDark = Color(0xFF009FC0)
     /** Brand washed onto the dark background, for selected chips and tabs. */
     val brandTint = Color(0xFF0A2A31)
+    /** Emerald green for an active, healthy VPN connection. */
+    val success = Color(0xFF22D37A)
+    val successTint = Color(0xFF0A2E1D)
+    val warning = Color(0xFFFBBF24)
     val danger = Color(0xFFF87171)
+    /** Text and icon color on top of a focused (filled) TV control. */
+    val onFocus = Color(0xFF071A1F)
 }
 
 private val colors = darkColorScheme(
@@ -71,5 +138,10 @@ private val colors = darkColorScheme(
 
 @Composable
 fun DostupTheme(content: @Composable () -> Unit) {
-    MiuixTheme(colors = colors, content = content)
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextDirection.Rtl else TextDirection.Content
+    val textStyles = remember(direction) { defaultTextStyles().withTypography(direction) }
+    MiuixTheme(colors = colors, textStyles = textStyles) {
+        // Disable Miuix / Android rubber-band stretch overscroll so lists stop cleanly at top and bottom.
+        CompositionLocalProvider(LocalOverscrollFactory provides null, content = content)
+    }
 }

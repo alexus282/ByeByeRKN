@@ -49,13 +49,23 @@ object BackgroundWork {
     fun batteryUnrestricted(context: Context): Boolean =
         context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
 
-    /** Asks in one system dialog; phones without it get the full list instead. */
+    /** Asks in one system dialog; devices where Android TV maps it to EmptyStubActivity fall back cleanly. */
     @SuppressLint("BatteryLife") // A VPN must keep running in the background; Play allows this for VPN apps.
-    fun requestBatteryUnrestricted(context: Context): Boolean =
-        start(context, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))) ||
-            openBatterySettings(context)
+    fun requestBatteryUnrestricted(context: Context): Boolean {
+        val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+        if (opens(context, direct) && start(context, direct)) return true
+        return openBatterySettings(context)
+    }
 
-    fun openBatterySettings(context: Context): Boolean = start(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    fun openBatterySettings(context: Context): Boolean {
+        val list = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        if (opens(context, list) && start(context, list)) return true
+        // On Android TV, Energy optimization lives under Apps -> Special app access (AppsActivity).
+        val manageApps = Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)
+        if (opens(context, manageApps) && start(context, manageApps)) return true
+        val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+        return start(context, appDetails)
+    }
 
     /** The maker's autostart screen, or null when this phone has none. */
     fun autostartIntent(context: Context): Intent? = AUTOSTART.asSequence()
@@ -72,7 +82,9 @@ object BackgroundWork {
     fun start(context: Context, intent: Intent): Boolean =
         runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
 
-    /** Present and open to other apps: a hidden activity would only throw when started. */
-    private fun opens(context: Context, intent: Intent): Boolean =
-        context.packageManager.resolveActivity(intent, 0)?.activityInfo?.exported == true
+    /** Present, open to other apps, and not Android TV's no-op EmptyStubActivity. */
+    private fun opens(context: Context, intent: Intent): Boolean {
+        val info = context.packageManager.resolveActivity(intent, 0)?.activityInfo ?: return false
+        return info.exported && !info.name.endsWith("EmptyStubActivity")
+    }
 }

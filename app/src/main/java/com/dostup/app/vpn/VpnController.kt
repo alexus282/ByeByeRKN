@@ -17,6 +17,7 @@ import com.dostup.app.awg.SplitRule
 import com.dostup.app.awg.WarpConfig
 import com.dostup.app.data.Candidate
 import com.dostup.app.data.RouteCheck
+import com.dostup.app.data.RoutePenaltyBuffer
 import com.dostup.app.data.Settings
 import com.dostup.app.data.SplitMode
 import com.dostup.app.data.Store
@@ -29,6 +30,7 @@ import com.dostup.app.probe.TelegramProbe
 import com.dostup.app.probe.WarpEndpoints
 import com.dostup.app.split.AppCatalog
 import com.dostup.app.telegram.TelegramProxies
+import com.dostup.app.ui.AppLocale
 import com.dostup.app.warp.MasqueAccount
 import com.dostup.app.warp.WarpAccount
 import com.dostup.app.warp.WarpApi
@@ -44,11 +46,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.ConnectionPool
 import okhttp3.Dns
 import okhttp3.OkHttpClient
@@ -80,8 +84,10 @@ sealed interface VpnStatus {
         /** Set when the connection is MASQUE rather than AmneziaWG. */
         val masque: MasqueRoute? = null,
         val reserve: Boolean = false,
+        /** True when the tunnel stalled and external DNS probes confirmed the internet is down. */
+        val offline: Boolean = false,
     ) : VpnStatus
-    data class Failed(val message: String) : VpnStatus
+    data class Failed(val message: String, val retryAt: Long? = null) : VpnStatus
 }
 
 class VpnController(private val context: Context, private val store: Store) {
@@ -104,10 +110,13 @@ class VpnController(private val context: Context, private val store: Store) {
     /** Where traffic currently leaves Cloudflare, from the last successful check. */
     private val _exit = MutableStateFlow<ExitInfo?>(null)
     val exit: StateFlow<ExitInfo?> = _exit.asStateFlow()
+    /** Cached last response time for the current connected session so tab switches don't flash "—". */
+    @Volatile private var lastSessionResponse: Pair<VpnStatus.Connected, Long>? = null
 
     private var connectJob: Job? = null
     private var monitorJob: Job? = null
     private var networkCheckJob: Job? = null
+    private var networkLostJob: Job? = null
     private var retryJob: Job? = null
     private var retryDelayS = FIRST_RETRY_S
     private var tunnelUp = false
@@ -124,8 +133,15 @@ class VpnController(private val context: Context, private val store: Store) {
     /** The route the MASQUE core runs, connected or not. */
     private var runningMasque: MasqueTarget? = null
     private var lastAutoSearchAt = 0L
-    private val stallDetector = StallDetector()
-    private val networks = NetworkWatcher(context, ::onNetworkChanged)
+    private val stallDetector = StallDetector(windowMs = STALL_WINDOW_MS)
+    private val dnsProbe = DnsConnectivityProbe()
+    private val networks = NetworkWatcher(
+        context = context,
+        onChange = ::onNetworkChanged,
+        onValidated = ::onNetworkValidated,
+        onLostAll = ::onAllNetworksLost,
+        onUnvalidated = ::onNetworkUnvalidated,
+    )
 
     private val tunnel = object : Tunnel {
         // Shown as the session name in Android's VPN dialog; must match Tunnel.NAME_PATTERN.
@@ -149,6 +165,7 @@ class VpnController(private val context: Context, private val store: Store) {
     }
 
     init {
+        GoBackend.setBypassLan(store.settings.value.allowLan)
         scope.launch { status.collect { Log.i(TAG, "status: $it") } }
         networks.start()
     }
@@ -164,10 +181,17 @@ class VpnController(private val context: Context, private val store: Store) {
         if (store.wantConnected && store.customConfig == null) reconnect()
     }
 
+    fun setAllowLan(enabled: Boolean) {
+        store.updateSettings { it.copy(allowLan = enabled) }
+        GoBackend.setBypassLan(enabled)
+        if (store.wantConnected) reconnect()
+    }
+
     fun connect() {
         if (connectJob?.isActive == true) return
         store.wantConnected = true
         retryJob?.cancel()
+        networkLostJob?.cancel()
         connectJob = scope.launch { connectInternal() }
     }
 
@@ -177,6 +201,7 @@ class VpnController(private val context: Context, private val store: Store) {
         store.wantConnected = false
         retryJob?.cancel()
         networkCheckJob?.cancel()
+        networkLostJob?.cancel()
         retryDelayS = FIRST_RETRY_S
         val previous = connectJob
         connectJob = scope.launch {
@@ -220,6 +245,7 @@ class VpnController(private val context: Context, private val store: Store) {
             monitorJob?.cancel()
             try {
                 val settings = store.settings.value
+                GoBackend.setBypassLan(settings.allowLan)
                 val account = ensureMasqueAccount() ?: run {
                     _status.value = VpnStatus.Failed(text(R.string.err_register))
                     return@launch
@@ -320,6 +346,7 @@ class VpnController(private val context: Context, private val store: Store) {
         monitorJob?.cancel()
         try {
             val settings = store.settings.value
+            GoBackend.setBypassLan(settings.allowLan)
             val split = splitRule(settings)
             telegramAdapter = false
             store.customConfig?.let {
@@ -327,9 +354,22 @@ class VpnController(private val context: Context, private val store: Store) {
                 return
             }
 
+            val networkKey = networks.awaitKey()
+            if (networks.hasNoPhysicalNetwork()) {
+                Log.i(TAG, "skipping server search: no active physical network")
+                failOffline()
+                return
+            }
+
             telegramAdapter = TelegramProxies.shouldUse(store.telegramProxyEnabled, telegramProxyAvailable)
-            val search = RouteSearch(ensureAccount(), settings, split, failed, failedMasque, networks.awaitKey())
+            val search = RouteSearch(ensureAccount(), settings, split, failed, failedMasque, networkKey)
             if (search.run()) return
+
+            if (search.internetOffline) {
+                Log.i(TAG, "search failed while underlying internet is offline (DNS probe failed)")
+                failOffline()
+                return
+            }
 
             // Handshakes that fail everywhere can mean Cloudflare no longer accepts this key.
             if (!search.sawHandshake && mayReregister && reregister()) {
@@ -341,16 +381,20 @@ class VpnController(private val context: Context, private val store: Store) {
             if (search.registrationFailed) {
                 failAndRetry(text(R.string.err_register))
             } else if (networks.isCellular && looksLikeWhitelist()) {
-                retryDelayS = MAX_RETRY_S
-                failAndRetry(text(R.string.err_whitelist))
+                retryDelayS = WHITELIST_RETRY_S
+                failAndRetry(text(R.string.err_whitelist), maxDelayS = WHITELIST_RETRY_S)
             } else {
                 failAndRetry(text(R.string.err_no_server))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: WarpApiException) {
-            bringDown(keepService = store.wantConnected)
-            failAndRetry(text(R.string.err_register))
+            if (checkUnderlyingInternet() == DnsConnectivityProbe.Result.OFFLINE) {
+                failOffline()
+            } else {
+                bringDown(keepService = store.wantConnected)
+                failAndRetry(text(R.string.err_register))
+            }
         } catch (e: BackendException) {
             Log.w(TAG, "backend error", e)
             bringDown()
@@ -386,9 +430,14 @@ class VpnController(private val context: Context, private val store: Store) {
             private set
         var registrationFailed = false
             private set
+        var internetOffline = false
+            private set
         private val quick = settings.quickConnect
         private val book = store.routeBook(networkKey, quick)
+        private val penalties = RoutePenaltyBuffer()
         private fun saveBook() = store.saveRouteBook(networkKey, quick, book)
+        private var connectedCandidate: Candidate? = null
+        private var connectedMasqueRoute: MasqueRoute? = null
         /** Works with caveats, checked during this search. */
         private var degraded: Candidate? = null
         private var degradedCheck = RouteCheck.RUSSIAN_EXIT
@@ -407,6 +456,26 @@ class VpnController(private val context: Context, private val store: Store) {
         private fun now() = System.currentTimeMillis()
 
         suspend fun run(): Boolean {
+            val connected = runSearch()
+            if (connected) {
+                if (penalties.commitTo(book, succeeded = connectedCandidate, succeededMasque = connectedMasqueRoute)) {
+                    saveBook()
+                }
+                return true
+            }
+            // Only probe underlying internet after a full search failed, so DNS-filtered networks
+            // never block connecting, while real outages still avoid penalizing healthy routes.
+            _status.value = VpnStatus.Working(text(R.string.st_checking_internet))
+            if (checkUnderlyingInternet() == DnsConnectivityProbe.Result.OFFLINE) {
+                internetOffline = true
+                penalties.clear()
+                return false
+            }
+            if (penalties.commitTo(book)) saveBook()
+            return false
+        }
+
+        private suspend fun runSearch(): Boolean {
             Log.i(TAG, "searching on network $networkKey, quick=$quick, avoiding ${failed?.endpoint}")
             val savedMasque = book.knownMasque(now())?.takeIf { it != failedMasque && masqueAllowed() }
             if (savedMasque != null && book.preferMasque(now()) && attemptMasque(savedMasque) == Quality.GOOD) {
@@ -504,8 +573,7 @@ class VpnController(private val context: Context, private val store: Store) {
                     }
                 }
                 if (!connected && masqueDegraded == null && !registrationFailed) {
-                    book.recordMasqueUnreachable(now())
-                    saveBook()
+                    penalties.recordMasqueUnreachable(now())
                 }
             }
 
@@ -542,8 +610,7 @@ class VpnController(private val context: Context, private val store: Store) {
                         masqueHandshakeOnly = target
                     }
                     Log.i(TAG, "$label: ${if (outcome == Outcome.NO_HANDSHAKE) "no connection" else "connected but no traffic"} ($lastStages)")
-                    book.recordMasqueFailure(route)
-                    saveBook()
+                    penalties.recordMasqueFailure(route)
                     return Quality.FAILED
                 }
                 Outcome.OK -> {
@@ -553,6 +620,7 @@ class VpnController(private val context: Context, private val store: Store) {
                     book.recordMasqueSuccess(route, check, now(), target)
                     saveBook()
                     if (check.accepted) {
+                        connectedMasqueRoute = route
                         onConnectedMasque(target, check)
                         return Quality.GOOD
                     }
@@ -566,6 +634,7 @@ class VpnController(private val context: Context, private val store: Store) {
         private suspend fun settle(): Boolean {
             for (route in listOfNotNull(degraded, fallback) + skipped) {
                 if (onTunnel === route && tunnelCarries) {
+                    connectedCandidate = route
                     onConnected(route, verified = true, check = degradedCheck)
                     return true
                 }
@@ -574,6 +643,7 @@ class VpnController(private val context: Context, private val store: Store) {
                     val check = checkRoute()
                     book.recordSuccess(route, check, now())
                     saveBook()
+                    connectedCandidate = route
                     onConnected(route, verified = true, check = check)
                     return true
                 }
@@ -581,6 +651,7 @@ class VpnController(private val context: Context, private val store: Store) {
             masqueDegraded?.let { (target, previousCheck) ->
                 val account = store.masqueAccount ?: return@let
                 if (masqueUp && runningMasque == target && tunnelCarries) {
+                    connectedMasqueRoute = target.route
                     onConnectedMasque(target, previousCheck)
                     return true
                 }
@@ -588,6 +659,7 @@ class VpnController(private val context: Context, private val store: Store) {
                     val check = checkRoute()
                     book.recordMasqueSuccess(target.route, check, now(), target)
                     saveBook()
+                    connectedMasqueRoute = target.route
                     onConnectedMasque(target, check)
                     return true
                 }
@@ -602,6 +674,7 @@ class VpnController(private val context: Context, private val store: Store) {
                 if (tryConfig(render(route, route.mtu), verify = false) == Outcome.OK) {
                     val result = checkReserve()
                     if (result != ReserveProbe.Result.Failed) {
+                        connectedCandidate = route
                         onConnected(route, verified = result is ReserveProbe.Result.Warp, check = null, reserve = true)
                         return true
                     }
@@ -614,6 +687,7 @@ class VpnController(private val context: Context, private val store: Store) {
             if (result == ReserveProbe.Result.Failed) return false
             book.clearMasqueUnreachable()
             saveBook()
+            connectedMasqueRoute = target.route
             onConnectedMasque(target, null, verified = result is ReserveProbe.Result.Warp, reserve = true)
             return true
         }
@@ -649,6 +723,7 @@ class VpnController(private val context: Context, private val store: Store) {
                         book.recordSuccess(route, check, now())
                         saveBook()
                         if (check.accepted) {
+                            connectedCandidate = route
                             onConnected(route, verified = true, check = check)
                             return Quality.GOOD
                         }
@@ -665,8 +740,7 @@ class VpnController(private val context: Context, private val store: Store) {
         }
 
         private fun failedRoute(candidate: Candidate): Quality {
-            book.recordFailure(candidate)
-            saveBook()
+            penalties.recordFailure(candidate)
             return Quality.FAILED
         }
     }
@@ -699,13 +773,21 @@ class VpnController(private val context: Context, private val store: Store) {
         return if (TelegramProbe.answers(again.socketFactory)) RouteCheck.PASSED else RouteCheck.TELEGRAM_UNREACHABLE
     }
 
-    private fun reregister(): Boolean {
+    private suspend fun reregister(): Boolean {
         val now = System.currentTimeMillis()
         if (now - store.lastRegisterAt < REREGISTER_EVERY_MS) return false
-        store.lastRegisterAt = now
+        if (checkUnderlyingInternet() == DnsConnectivityProbe.Result.OFFLINE) return false
         _status.value = VpnStatus.Working(text(R.string.st_reregistering))
         closeDeadTunnel()
-        adoptAccount(api.register())
+        val account = try {
+            api.register()
+        } catch (e: WarpApiException) {
+            if (checkUnderlyingInternet() != DnsConnectivityProbe.Result.OFFLINE) {
+                store.lastRegisterAt = now
+            }
+            throw e
+        }
+        adoptAccount(account)
         forgetServer()
         return true
     }
@@ -719,14 +801,15 @@ class VpnController(private val context: Context, private val store: Store) {
     }
 
     /** Shows the error and, if the user still wants the VPN, tries again with growing pauses. */
-    private fun failAndRetry(message: String) {
+    private fun failAndRetry(message: String, maxDelayS: Int = MAX_RETRY_S) {
         if (!store.wantConnected) {
             _status.value = VpnStatus.Failed(message)
             return
         }
-        val delayS = retryDelayS
-        retryDelayS = (retryDelayS * 2).coerceAtMost(MAX_RETRY_S)
-        _status.value = VpnStatus.Failed(text(R.string.err_retry_in, message, formatSeconds(delayS)))
+        val delayS = retryDelayS.coerceAtMost(maxDelayS)
+        retryDelayS = (retryDelayS * 2).coerceAtMost(maxDelayS)
+        val retryAt = System.currentTimeMillis() + delayS * 1000L
+        _status.value = VpnStatus.Failed(message, retryAt = retryAt)
         retryJob?.cancel()
         retryJob = scope.launch {
             delay(delayS * 1000L)
@@ -763,6 +846,7 @@ class VpnController(private val context: Context, private val store: Store) {
      */
     private fun onNetworkChanged(kind: NetworkKind) {
         stallDetector.reset()
+        networkLostJob?.cancel()
         networkCheckJob?.cancel()
         networkCheckJob = scope.launch {
             delay(NETWORK_SETTLE_MS)
@@ -783,6 +867,108 @@ class VpnController(private val context: Context, private val store: Store) {
                 }
                 VpnStatus.Disconnected, VpnStatus.Disconnecting -> Unit
             }
+        }
+    }
+
+    private fun onAllNetworksLost() {
+        if (!store.wantConnected) return
+        networkLostJob?.cancel()
+        networkLostJob = scope.launch {
+            delay(NETWORK_LOST_DEBOUNCE_MS)
+            if (!store.wantConnected || !networks.hasNoPhysicalNetwork()) return@launch
+            when (_status.value) {
+                is VpnStatus.Connected -> {
+                    Log.i(TAG, "all physical networks lost: marking session offline")
+                    setConnectedOffline(true)
+                }
+                is VpnStatus.Working -> {
+                    Log.i(TAG, "all physical networks lost during search: pausing until network returns")
+                    val previous = connectJob
+                    connectJob = scope.launch {
+                        previous?.cancelAndJoin()
+                        if (store.wantConnected && networks.hasNoPhysicalNetwork()) failOffline()
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    private fun onNetworkUnvalidated() {
+        if (!store.wantConnected || _status.value !is VpnStatus.Connected) return
+        networkLostJob?.cancel()
+        networkLostJob = scope.launch {
+            delay(NETWORK_LOST_DEBOUNCE_MS)
+            if (!store.wantConnected || _status.value !is VpnStatus.Connected) return@launch
+            if (checkUnderlyingInternet() == DnsConnectivityProbe.Result.OFFLINE) {
+                Log.i(TAG, "network lost validation and DNS probe failed: marking session offline")
+                setConnectedOffline(true)
+            }
+        }
+    }
+
+    private fun onNetworkValidated() {
+        networkLostJob?.cancel()
+        if (!store.wantConnected) return
+        when (val currentStatus = _status.value) {
+            is VpnStatus.Failed -> {
+                retryDelayS = FIRST_RETRY_S
+                connect()
+            }
+            is VpnStatus.Connected -> {
+                if (currentStatus.offline) {
+                    scope.launch {
+                        if (sessionStillWorks()) {
+                            setConnectedOffline(false)
+                            stallDetector.reset()
+                        } else {
+                            setConnectedOffline(false)
+                            failover(text(R.string.reason_no_replies))
+                        }
+                    }
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private suspend fun checkUnderlyingInternet(): DnsConnectivityProbe.Result {
+        val protectedTunnel = tunnelUp || masqueUp
+        val protectUdp: (DatagramSocket) -> Boolean = if (protectedTunnel) {
+            { GoBackend.protectSocket(it) }
+        } else {
+            { true }
+        }
+        val protectTcp: (Socket) -> Boolean = if (protectedTunnel) {
+            { GoBackend.protectSocket(it) }
+        } else {
+            { true }
+        }
+        val report = dnsProbe.check(
+            protectUdp = protectUdp,
+            protectTcp = protectTcp,
+            extraDnsServers = networks.dnsServers(),
+            underlyingNetwork = networks.current,
+        )
+        Log.i(TAG, "DNS connectivity check: ${report.result}${report.via?.let { " via $it" }.orEmpty()} (${report.elapsedMs} ms)")
+        return report.result
+    }
+
+    private suspend fun failOffline() {
+        bringDown(keepService = store.wantConnected)
+        if (networks.isCellular && looksLikeWhitelist()) {
+            retryDelayS = WHITELIST_RETRY_S
+            failAndRetry(text(R.string.err_whitelist), maxDelayS = WHITELIST_RETRY_S)
+        } else {
+            // Short backoff when offline: a DNS probe is cheap and signal can recover any moment.
+            failAndRetry(text(R.string.err_no_internet), maxDelayS = OFFLINE_MAX_RETRY_S)
+        }
+    }
+
+    private fun setConnectedOffline(offline: Boolean) {
+        val currentStatus = _status.value as? VpnStatus.Connected ?: return
+        if (currentStatus.offline != offline) {
+            _status.value = currentStatus.copy(offline = offline)
         }
     }
 
@@ -984,21 +1170,26 @@ class VpnController(private val context: Context, private val store: Store) {
     }
 
     /** Registers the MASQUE device once; a failure waits a few hours, as the API is likely blocked. */
-    private fun ensureMasqueAccount(networkKey: String = networks.currentKey()): MasqueAccount? {
+    private suspend fun ensureMasqueAccount(networkKey: String = networks.currentKey()): MasqueAccount? {
         store.masqueAccount?.let { return it }
         val now = System.currentTimeMillis()
         if (now - store.masqueRegisterTriedAt(networkKey) < MASQUE_REGISTER_EVERY_MS) return null
-        store.noteMasqueRegistration(networkKey, now)
         _status.value = VpnStatus.Working(text(R.string.st_registering_masque))
         closeDeadTunnel()
-        return runCatching { api.registerMasque() }
-            .onSuccess { account ->
-                Log.i(TAG, "registered a MASQUE device")
-                store.masqueAccount = account
-                bindWarpPlus { api.applyLicense(account, it) }
+        val result = runCatching { api.registerMasque() }
+        result.onSuccess { account ->
+            Log.i(TAG, "registered a MASQUE device")
+            store.noteMasqueRegistration(networkKey, now)
+            store.masqueAccount = account
+            bindWarpPlus { api.applyLicense(account, it) }
+        }.onFailure {
+            Log.w(TAG, "MASQUE registration failed: ${it.message}")
+            // Only enforce the 6-hour cooldown when the internet is actually reachable.
+            if (checkUnderlyingInternet() != DnsConnectivityProbe.Result.OFFLINE) {
+                store.noteMasqueRegistration(networkKey, now)
             }
-            .onFailure { Log.w(TAG, "MASQUE registration failed: ${it.message}") }
-            .getOrNull()
+        }
+        return result.getOrNull()
     }
 
     private suspend fun waitForHandshake(): Boolean {
@@ -1032,27 +1223,42 @@ class VpnController(private val context: Context, private val store: Store) {
      * The request goes to an address, not a name: a lookup through a tunnel that carries nothing
      * cannot be interrupted and held this check for 19 s instead of the timeout.
      */
-    private suspend fun currentExit(): ExitInfo? {
+    private suspend fun currentExit(tryFallbackOnTimeout: Boolean = false): ExitInfo? {
         var info: ExitInfo? = null
-        for (attempt in 1..TRACE_TRIES) {
+        for ((index, url) in TRACE_URLS.withIndex()) {
             val network = awaitVpnNetwork() ?: return null
             val started = System.currentTimeMillis()
-            info = traceVia(network)
+            info = traceVia(network, url)
             if (info?.warp == true) return info
-            // A slow failure is a real one; a fast one is the old VPN network going away.
-            if (info == null && System.currentTimeMillis() - started > FAST_FAILURE_MS) return null
-            if (attempt < TRACE_TRIES) delay(TRACE_RETRY_MS)
+            val slowFailure = info == null && System.currentTimeMillis() - started > FAST_FAILURE_MS
+            // During fast route scanning, bail on a slow failure to avoid doubling every dead route's timeout;
+            // on an already-connected tunnel, try the fallback trace IP so a waking radio/rekey isn't misread as dead.
+            if (slowFailure && !tryFallbackOnTimeout) return null
+            if (index < TRACE_URLS.lastIndex) delay(TRACE_RETRY_MS)
         }
         return info
     }
 
-    private fun traceVia(network: Network): ExitInfo? = runCatching {
+    private fun traceVia(network: Network, url: String = TRACE_URL): ExitInfo? = runCatching {
         val client = traceClient.newBuilder().socketFactory(network.socketFactory).build()
-        val request = Request.Builder().url(TRACE_URL).build()
+        val request = Request.Builder().url(url).build()
         client.newCall(request).execute().use { response ->
             if (response.isSuccessful) ExitInfo.parse(response.body?.string().orEmpty()) else null
         }
     }.getOrNull()
+
+    /** Verifies whether the currently connected tunnel is still carrying real traffic. */
+    private suspend fun sessionStillWorks(): Boolean {
+        val session = _status.value as? VpnStatus.Connected ?: return false
+        if (session.reserve && !session.verified) {
+            return checkReserve() != ReserveProbe.Result.Failed
+        }
+        val info = currentExit(tryFallbackOnTimeout = true) ?: return false
+        if (!info.warp) return false
+        if (info != _exit.value) Log.i(TAG, "exit: ${info.colo} ${info.country}")
+        _exit.value = info
+        return true
+    }
 
     private suspend fun checkReserve(): ReserveProbe.Result {
         _exit.value = null
@@ -1196,20 +1402,75 @@ class VpnController(private val context: Context, private val store: Store) {
 
     /** Collected only by the visible home screen. Do not feed HTTPS timings into connection state. */
     internal fun responseTimes(session: VpnStatus.Connected) = flow<Long?> {
-        if (!session.verified) return@flow
-        emit(null)
-        while (_status.value === session) {
-            val ms = try {
-                awaitVpnNetwork()?.let { VpnResponse.measure(it.socketFactory, if (session.reserve) ReserveProbe.TRACE else TRACE_URL) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.d(TAG, "VPN response measurement unavailable", e)
-                null
+        if (session.offline) return@flow
+        if (!session.verified && !session.reserve) return@flow
+        val cached = lastSessionResponse?.takeIf { it.first === session }?.second
+        emit(cached)
+
+        val urls = when {
+            session.reserve && !session.verified -> listOf(RESERVE_RESPONSE_URL)
+            session.reserve -> listOf(ReserveProbe.TRACE, TRACE_URL)
+            else -> TRACE_URLS
+        }
+        val requireWarp = session.verified
+        var lastGood = cached
+        var consecutiveFailures = 0
+        var activeNetwork: Network? = null
+        var probeSession: VpnResponse.Session? = null
+
+        try {
+            while (_status.value === session) {
+                val network = awaitVpnNetwork()
+                if (_status.value !== session) return@flow
+                if (network == null) {
+                    consecutiveFailures++
+                    if (consecutiveFailures >= RESPONSE_CLEAR_FAILURES) {
+                        lastGood = null
+                        emit(null)
+                    }
+                    delay(RESPONSE_RETRY_MS)
+                    continue
+                }
+                if (network != activeNetwork || probeSession == null) {
+                    probeSession?.close()
+                    activeNetwork = network
+                    probeSession = VpnResponse.Session(network.socketFactory, urls, requireWarp)
+                }
+                val ms = try {
+                    probeSession.probe(onInitial = { initial ->
+                        if (_status.value === session && lastGood == null) {
+                            lastGood = initial
+                            lastSessionResponse = session to initial
+                            emit(initial)
+                        }
+                    })
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.d(TAG, "VPN response measurement unavailable", e)
+                    null
+                }
+                if (_status.value !== session) return@flow
+                if (ms != null) {
+                    consecutiveFailures = 0
+                    lastGood = ms
+                    lastSessionResponse = session to ms
+                    emit(ms)
+                    delay(RESPONSE_EVERY_MS)
+                } else {
+                    consecutiveFailures++
+                    probeSession.close()
+                    probeSession = null
+                    if (consecutiveFailures >= RESPONSE_CLEAR_FAILURES) {
+                        lastGood = null
+                        if (lastSessionResponse?.first === session) lastSessionResponse = null
+                        emit(null)
+                    }
+                    delay(RESPONSE_RETRY_MS)
+                }
             }
-            if (_status.value !== session) return@flow
-            emit(ms)
-            delay(10_000)
+        } finally {
+            probeSession?.close()
         }
     }.flowOn(Dispatchers.IO)
 
@@ -1237,31 +1498,101 @@ class VpnController(private val context: Context, private val store: Store) {
                     delay(60_000)
                 }
             }
-            var tick = 0
+            var nextStallCheckAt = System.currentTimeMillis() + MONITOR_EVERY_S * 1_000L
             var quietUntil = System.currentTimeMillis() + MONITOR_GRACE_MS
             var nextQualityCheckAt = System.currentTimeMillis() + QUALITY_CHECK_EVERY_MS
             var rxAtLastCheck = 0L
+            var offlineSinceRx: Long? = null
             var previousCheck: RouteCheck? = null
             while (isActive) {
-                delay(1000)
+                val uiObserving = _traffic.subscriptionCount.value > 0
+                if (uiObserving) {
+                    delay(1_000L)
+                } else {
+                    val waitMs = if (offlineSinceRx != null) OFFLINE_RECHECK_MS else BACKGROUND_MONITOR_MS
+                    // Wake immediately if the UI opens so live speed updates without waiting 5s.
+                    withTimeoutOrNull(waitMs) { _traffic.subscriptionCount.first { it > 0 } }
+                }
                 val traffic = readTraffic() ?: continue
                 if (!isActive) break
                 _traffic.value = meter.sample(traffic, SystemClock.elapsedRealtime())
-                if (++tick % MONITOR_EVERY_S != 0) continue
-
+                // Sync offline state if NetworkWatcher flagged the session offline externally.
+                if (offlineSinceRx == null && (_status.value as? VpnStatus.Connected)?.offline == true) {
+                    offlineSinceRx = traffic.rx
+                    quietUntil = System.currentTimeMillis() + OFFLINE_RECHECK_MS
+                }
+                val offlineRx = offlineSinceRx
+                if (offlineRx != null && traffic.rx > offlineRx) {
+                    Log.i(TAG, "tunnel traffic resumed after offline pause")
+                    offlineSinceRx = null
+                    setConnectedOffline(false)
+                }
                 val now = System.currentTimeMillis()
+                if (offlineSinceRx != null) {
+                    if (now < quietUntil) continue
+                    // When all physical networks are gone, stay paused until ConnectivityManager reports one.
+                    if (networks.hasNoPhysicalNetwork()) {
+                        quietUntil = System.currentTimeMillis() + OFFLINE_RECHECK_MS
+                        continue
+                    }
+                    // While offline, probe DNS first (~30ms online, ~1.9s offline) instead of
+                    // waiting out tunnel trace timeouts before checking whether internet returned.
+                    if (checkUnderlyingInternet() == DnsConnectivityProbe.Result.OFFLINE) {
+                        quietUntil = System.currentTimeMillis() + OFFLINE_RECHECK_MS
+                        continue
+                    }
+                    val rxBeforeCheck = readTraffic()?.rx ?: traffic.rx
+                    if (sessionStillWorks() || (readTraffic()?.rx ?: rxBeforeCheck) - rxBeforeCheck >= ACTIVE_RX_THRESHOLD) {
+                        Log.i(TAG, "existing tunnel recovered after internet returned")
+                        offlineSinceRx = null
+                        setConnectedOffline(false)
+                        stallDetector.reset()
+                        quietUntil = System.currentTimeMillis() + MONITOR_GRACE_MS
+                    } else {
+                        offlineSinceRx = null
+                        setConnectedOffline(false)
+                        failover(text(R.string.reason_no_replies))
+                        quietUntil = System.currentTimeMillis() + MONITOR_GRACE_MS
+                    }
+                    continue
+                }
+                if (now < nextStallCheckAt) continue
+                nextStallCheckAt = now + MONITOR_EVERY_S * 1_000L
+
                 // MASQUE has no WireGuard handshakes to age; its stalls show up in the counters.
                 val handshake = if (masqueUp) 0L else synchronized(backendLock) { runCatching { backend.getLastHandshake(tunnel) }.getOrDefault(0L) }
                 val suspicion = stallDetector.update(now, traffic.rx, traffic.tx, handshake.coerceAtLeast(0))
                 if (suspicion != null && now >= quietUntil) {
-                    // Counters only raise a suspicion; a real request through the tunnel decides.
+                    // Counters only raise a suspicion; a real request through the tunnel decides,
+                    // followed by an external DNS check so internet outages don't trigger failover.
                     Log.i(TAG, "session suspicious: $suspicion")
-                    if (trafficGoesThroughWarp()) {
+                    val rxBeforeCheck = traffic.rx
+                    if (sessionStillWorks()) {
+                        offlineSinceRx = null
+                        setConnectedOffline(false)
                         stallDetector.reset()
                         quietUntil = System.currentTimeMillis() + MONITOR_GRACE_MS
                     } else {
-                        failover(describe(suspicion))
-                        quietUntil = System.currentTimeMillis() + MONITOR_GRACE_MS
+                        val rxAfterCheck = readTraffic()?.rx ?: rxBeforeCheck
+                        if (rxAfterCheck - rxBeforeCheck >= ACTIVE_RX_THRESHOLD) {
+                            // Real data flowed through the tunnel while the trace timed out: stay put.
+                            Log.i(TAG, "tunnel received ${rxAfterCheck - rxBeforeCheck} B during trace; keeping session")
+                            offlineSinceRx = null
+                            setConnectedOffline(false)
+                            stallDetector.reset()
+                            quietUntil = System.currentTimeMillis() + MONITOR_GRACE_MS
+                        } else if (checkUnderlyingInternet() == DnsConnectivityProbe.Result.OFFLINE) {
+                            Log.i(TAG, "failover skipped: underlying internet is offline (DNS probe failed)")
+                            offlineSinceRx = readTraffic()?.rx ?: rxAfterCheck
+                            setConnectedOffline(true)
+                            stallDetector.reset()
+                            quietUntil = System.currentTimeMillis() + OFFLINE_RECHECK_MS
+                        } else {
+                            offlineSinceRx = null
+                            setConnectedOffline(false)
+                            failover(describe(suspicion))
+                            quietUntil = System.currentTimeMillis() + MONITOR_GRACE_MS
+                        }
                     }
                     continue
                 }
@@ -1271,11 +1602,25 @@ class VpnController(private val context: Context, private val store: Store) {
                     val flowing = traffic.rx - rxAtLastCheck >= QUALITY_CHECK_MIN_RX
                     rxAtLastCheck = traffic.rx
                     if (flowing) {
-                        val check = if (trafficGoesThroughWarp()) checkRoute() else null
-                        // A single inconclusive service check should not tear down a working VPN.
-                        if (check == null || check == RouteCheck.RUSSIAN_EXIT ||
-                            (check.temporary && check == previousCheck)
-                        ) failover(text(R.string.reason_route_worse))
+                        val rxBeforeCheck = traffic.rx
+                        val check = if (sessionStillWorks()) checkRoute() else null
+                        if (check == null) {
+                            val rxAfterCheck = readTraffic()?.rx ?: rxBeforeCheck
+                            if (rxAfterCheck - rxBeforeCheck >= ACTIVE_RX_THRESHOLD) {
+                                Log.i(TAG, "tunnel active during quality check; skipping failover")
+                            } else if (checkUnderlyingInternet() == DnsConnectivityProbe.Result.OFFLINE) {
+                                Log.i(TAG, "quality failover skipped: underlying internet is offline (DNS probe failed)")
+                                offlineSinceRx = readTraffic()?.rx ?: rxAfterCheck
+                                setConnectedOffline(true)
+                                stallDetector.reset()
+                                quietUntil = System.currentTimeMillis() + OFFLINE_RECHECK_MS
+                            } else {
+                                failover(text(R.string.reason_route_worse))
+                            }
+                        } else if (check == RouteCheck.RUSSIAN_EXIT || (check.temporary && check == previousCheck)) {
+                            // A single inconclusive service check should not tear down a working VPN.
+                            failover(text(R.string.reason_route_worse))
+                        }
                         previousCheck = check
                     }
                 }
@@ -1399,10 +1744,8 @@ class VpnController(private val context: Context, private val store: Store) {
     }
 
     /** Status texts follow the app's language. */
-    private fun text(@StringRes id: Int, vararg args: Any): String = context.getString(id, *args)
-
-    private fun formatSeconds(seconds: Int) =
-        if (seconds < 60) text(R.string.duration_seconds, seconds) else text(R.string.duration_minutes, seconds / 60)
+    private fun text(@StringRes id: Int, vararg args: Any): String =
+        AppLocale.localized(context).getString(id, *args)
 
     private companion object {
         const val TAG = "Dostup/Vpn"
@@ -1420,9 +1763,13 @@ class VpnController(private val context: Context, private val store: Store) {
         const val MASQUE_REGISTER_EVERY_MS = 6 * 3_600_000L
         /** Cloudflare's resolver answers the same trace as any of its sites, and has a certificate for its address. */
         const val TRACE_URL = "https://1.1.1.1/cdn-cgi/trace"
+        val TRACE_URLS = listOf(TRACE_URL, ReserveProbe.TRACE)
+        const val RESERVE_RESPONSE_URL = "https://connectivitycheck.gstatic.com/generate_204"
+        const val RESPONSE_EVERY_MS = 6_000L
+        const val RESPONSE_RETRY_MS = 2_000L
+        const val RESPONSE_CLEAR_FAILURES = 2
         const val TRACE_CONNECT_TIMEOUT_S = 3L
         const val TRACE_TIMEOUT_S = 4L
-        const val TRACE_TRIES = 2
         const val TRACE_RETRY_MS = 1_000L
         const val FAST_FAILURE_MS = 2_000L
         const val VPN_NETWORK_WAIT_MS = 3_000L
@@ -1432,9 +1779,18 @@ class VpnController(private val context: Context, private val store: Store) {
         const val MAX_ESTABLISH_FAILURES = 2
         const val SERVICE_SETTLE_MS = 800L
         const val NETWORK_SETTLE_MS = 2_000L
+        /** Brief debounce before reacting to total network loss so Wi-Fi/cellular handoffs don't flicker. */
+        const val NETWORK_LOST_DEBOUNCE_MS = 1_500L
         const val MONITOR_EVERY_S = 5
+        /** Background traffic/stall poll interval when no UI is observing live speed. */
+        const val BACKGROUND_MONITOR_MS = 5_000L
+        const val STALL_WINDOW_MS = 20_000L
         /** No verdicts right after connecting or after a passed check, to avoid flapping. */
         const val MONITOR_GRACE_MS = 30_000L
+        /** How often to ping DNS once the underlying internet is known to be offline. */
+        const val OFFLINE_RECHECK_MS = 5_000L
+        /** If at least this much data arrived during a trace timeout, the tunnel is carrying traffic. */
+        const val ACTIVE_RX_THRESHOLD = 1_024L
         const val QUALITY_CHECK_EVERY_MS = 3 * 60_000L
         const val QUALITY_CHECK_MIN_RX = 64 * 1024L
         const val MIN_AUTO_SEARCH_GAP_MS = 60_000L
@@ -1442,7 +1798,9 @@ class VpnController(private val context: Context, private val store: Store) {
         const val WHITELIST_CHECK_TIMEOUT_MS = 2_500
         /** Short: right after a disconnect WARP can refuse a device for some seconds and then work. */
         const val FIRST_RETRY_S = 5
+        const val OFFLINE_MAX_RETRY_S = 15
         const val MAX_RETRY_S = 300
+        const val WHITELIST_RETRY_S = 300
         const val SURVEY_PAUSE_MS = 3_000L
         const val SURVEY_TELEGRAM_TIMEOUT_MS = 3_000
         const val DIAG_DOWNLOAD_BYTES = 1_000_000L

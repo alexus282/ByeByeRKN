@@ -8,6 +8,9 @@ import android.net.NetworkRequest
 import android.telephony.TelephonyManager
 import android.util.Log
 import kotlinx.coroutines.delay
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
 
 /**
  * Tracks the network in use. The first one seen at start-up is not a change, but one that appears
@@ -37,15 +40,38 @@ internal class PrimaryNetwork<T : Any> {
 /** What kind of network the phone uses under the VPN. */
 enum class NetworkKind { WIFI, ETHERNET, CELLULAR, OTHER, NONE }
 
-class NetworkWatcher(private val context: Context, private val onChange: (kind: NetworkKind) -> Unit) {
+class NetworkWatcher(
+    private val context: Context,
+    private val onChange: (kind: NetworkKind) -> Unit,
+    private val onValidated: () -> Unit = {},
+    private val onLostAll: () -> Unit = {},
+    private val onUnvalidated: () -> Unit = {},
+) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val networks = HashMap<Network, NetworkCapabilities>()
     private val primary = PrimaryNetwork<Network>()
+    @Volatile private var callbackRegistered = false
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-            synchronized(networks) { networks[network] = capabilities }
-            recompute()
+            val (becameValidated, lostValidated) = synchronized(networks) {
+                val hadEntry = networks.containsKey(network)
+                val wasValidated = networks[network]?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+                val isValidated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                networks[network] = capabilities
+                val isPrimary = network == primary.current
+                (isPrimary && !wasValidated && isValidated) to (isPrimary && hadEntry && wasValidated && !isValidated)
+            }
+            val changed = recompute()
+            if (!changed) {
+                if (becameValidated) {
+                    Log.i(TAG, "underlying network validated")
+                    onValidated()
+                } else if (lostValidated) {
+                    Log.i(TAG, "underlying network lost validation")
+                    onUnvalidated()
+                }
+            }
         }
 
         override fun onLost(network: Network) {
@@ -59,8 +85,24 @@ class NetworkWatcher(private val context: Context, private val onChange: (kind: 
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
-        runCatching { connectivity.registerNetworkCallback(request, callback) }
-            .onFailure { Log.w(TAG, "cannot watch networks", it) }
+        runCatching {
+            connectivity.registerNetworkCallback(request, callback)
+            callbackRegistered = true
+        }.onFailure { Log.w(TAG, "cannot watch networks", it) }
+    }
+
+    /** True only when Android confirms no non-VPN internet-capable physical network exists at all. */
+    fun hasNoPhysicalNetwork(): Boolean {
+        if (!callbackRegistered || primary.current != null) return false
+        return runCatching {
+            @Suppress("DEPRECATION")
+            connectivity.allNetworks.none { net ->
+                val caps = connectivity.getNetworkCapabilities(net)
+                caps != null &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            }
+        }.getOrDefault(false)
     }
 
     /** The physical network in use, for lookups that must not go into the tunnel. */
@@ -68,6 +110,39 @@ class NetworkWatcher(private val context: Context, private val onChange: (kind: 
 
     val isCellular: Boolean
         get() = synchronized(networks) { networks[primary.current]?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true }
+
+    /**
+     * DNS servers reported for the underlying physical network that are safe to use for an
+     * internet reachability check: all non-local carrier DNS servers on cellular (no home router
+     * exists there), and only public DNS servers on Wi-Fi/Ethernet so an offline LAN router with
+     * cached records cannot report a false positive.
+     */
+    fun dnsServers(port: Int = DnsConnectivityProbe.DNS_PORT): List<InetSocketAddress> {
+        val (network, capabilities) = synchronized(networks) { primary.current to networks[primary.current] }
+        if (network == null || capabilities == null) return emptyList()
+        val cellular = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+        val link = runCatching { connectivity.getLinkProperties(network) }.getOrNull() ?: return emptyList()
+        return link.dnsServers
+            .filter { isProbeableDns(it, allowPrivate = cellular) }
+            .map { InetSocketAddress(it, port) }
+    }
+
+    internal companion object {
+        const val TAG = "Dostup/Net"
+        const val AWAIT_KEY_TRIES = 30
+        const val AWAIT_KEY_STEP_MS = 50L
+
+        internal fun isProbeableDns(address: InetAddress, allowPrivate: Boolean): Boolean {
+            if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress || address.isMulticastAddress) {
+                return false
+            }
+            if (allowPrivate) return true
+            if (address.isSiteLocalAddress) return false
+            // Exclude IPv6 Unique Local Addresses (fc00::/7).
+            if (address is Inet6Address && (address.address[0].toInt() and 0xFE) == 0xFC) return false
+            return true
+        }
+    }
 
     /** Like [currentKey], but gives the callback a moment to report networks right after start-up. */
     suspend fun awaitKey(): String {
@@ -99,14 +174,20 @@ class NetworkWatcher(private val context: Context, private val onChange: (kind: 
         }
     }
 
-    private fun recompute() {
+    private fun recompute(): Boolean {
         val (next, kind) = synchronized(networks) {
             networks.entries.minByOrNull { rank(it.value) }?.let { it.key to kind(it.value) } ?: (null to NetworkKind.NONE)
         }
-        if (next == primary.current) return
+        val previous = primary.current
+        if (next == previous) return false
         val changed = primary.moveTo(next)
         Log.i(TAG, "underlying network: $kind")
-        if (changed) onChange(kind)
+        if (changed) {
+            onChange(kind)
+        } else if (previous != null && next == null) {
+            onLostAll()
+        }
+        return changed
     }
 
     private fun rank(c: NetworkCapabilities) = when {
@@ -121,11 +202,5 @@ class NetworkWatcher(private val context: Context, private val onChange: (kind: 
         c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetworkKind.ETHERNET
         c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkKind.CELLULAR
         else -> NetworkKind.OTHER
-    }
-
-    private companion object {
-        const val TAG = "Dostup/Net"
-        const val AWAIT_KEY_TRIES = 30
-        const val AWAIT_KEY_STEP_MS = 50L
     }
 }

@@ -7,14 +7,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,19 +22,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.dostup.app.R
 import com.dostup.app.update.ApkInstaller
 import com.dostup.app.update.DownloadProgress
 import com.dostup.app.update.UpdateChecker
 import com.dostup.app.update.UpdateRejected
 import kotlinx.coroutines.CancellationException
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.Text
 import java.io.File
 
 private enum class Step {
@@ -110,7 +100,8 @@ internal fun UpdateDialog(updates: UpdateChecker, fromSettings: Boolean, dismiss
         Step.INSTALL -> stringResource(R.string.update_verifying)
         Step.INSTALL_FAILED -> stringResource(R.string.update_install_failed)
     }
-    UpdateWindow(
+    AppDialog(
+        show = true,
         title = version?.takeUnless { step == Step.CHECK || step == Step.CHECK_FAILED }
             ?.let { "ByeByeRKN $it" } ?: stringResource(R.string.update_check),
         summary = summary,
@@ -142,30 +133,12 @@ internal fun UpdateDialog(updates: UpdateChecker, fromSettings: Boolean, dismiss
                     }
                 }
             }
-            else -> TextButton(
+            else -> ActionButton(
                 text = stringResource(if (step == Step.CURRENT) android.R.string.ok else R.string.cancel),
-                modifier = Modifier.fillMaxWidth(), onClick = dismiss,
+                modifier = Modifier.fillMaxWidth(),
+                primary = step == Step.CURRENT,
+                onClick = dismiss,
             )
-        }
-    }
-}
-
-@Composable
-private fun UpdateWindow(
-    title: String, summary: String, onDismissRequest: () -> Unit, content: @Composable () -> Unit,
-) {
-    Dialog(onDismissRequest = onDismissRequest) {
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Palette.bgSurfaceAlt)
-                .verticalScroll(rememberScrollState()).padding(20.dp),
-        ) {
-            Text(title, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
-                fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Palette.textPrimary)
-            Spacer(Modifier.height(10.dp))
-            Text(summary, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
-                fontSize = 15.sp, color = Palette.textSecondary)
-            Spacer(Modifier.height(20.dp))
-            content()
         }
     }
 }

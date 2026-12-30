@@ -18,6 +18,7 @@
     <string name="status_idle_hint">The server and disguise are picked automatically</string>
     <string name="status_connected">Connected · %1$s</string>
     <string name="status_connected_unverified">Connected without a traffic check · %1$s</string>
+    <string name="status_no_internet">No internet connection, waiting…</string>
     <string name="status_degraded">No better route found: Telegram may not work</string>
     <string name="split_tunnel">Split tunnelling</string>
     <string name="split_chip_off">Split tunnelling is off</string>
@@ -61,6 +62,8 @@
     <string name="quick_pick">Quick pick</string>
     <string name="add_russian_services">Add Russian services</string>
     <string name="add_russian_services_summary">Banks, Gosuslugi, marketplaces, Yandex, VK</string>
+    <string name="add_iranian_services">Add Iranian services</string>
+    <string name="add_iranian_services_summary">Banks, Snapp, Digikala, Divar, Neshan, Balad and local apps</string>
     <string name="add_blocked">Add blocked apps</string>
     <string name="clear_all">Uncheck all</string>
     <string name="apps_count">Apps · %1$d of %2$d checked</string>
@@ -137,6 +140,7 @@
     <string name="st_registering_retry">Registering with WARP: trying a workaround…</string>
     <string name="st_reregistering">Renewing the WARP registration…</string>
     <string name="st_registering_masque">Registering for MASQUE…</string>
+    <string name="st_checking_internet">Checking internet connection…</string>
     <string name="st_checking_known">Checking known routes…</string>
     <string name="st_scanning">Looking for a server (%1$s): %2$d of %3$d, %4$d answered</string>
     <string name="st_connecting_route">Connecting: %1$s · %2$s</string>
@@ -147,6 +151,7 @@
     <string name="st_survey">Measuring the exit: %1$s</string>
     <string name="custom_endpoint">own config</string>
     <string name="err_whitelist">Looks like the operator switched on a whitelist: only approved sites open, and a VPN can\'t get through.</string>
+    <string name="err_no_internet">No internet connection.</string>
     <string name="err_no_server">No server answered.</string>
     <string name="err_register">Try opening the app on another network.</string>
     <string name="err_background">Android didn\'t let the VPN start in the background. Tap “Connect”.</string>
@@ -202,6 +207,9 @@
     <string name="warp_plus_forgotten">The key is forgotten. To go back to free WARP, register again</string>
 
     <!-- Sharing -->
+    <string name="section_local_network">Local network</string>
+    <string name="allow_lan">Allow local network</string>
+    <string name="allow_lan_summary">Cast, Google TV remote, printers and local devices connect directly</string>
     <string name="section_experimental">Experimental features</string>
     <string name="telegram_proxy">Telegram proxy</string>
     <string name="telegram_proxy_hint">Automatically select an MTProxy in any region while WARP is on</string>

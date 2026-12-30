@@ -1,11 +1,16 @@
 package com.dostup.app
 
 import android.app.Application
+import android.content.ComponentCallbacks2
+import android.content.Context
 import android.util.Log
 import com.dostup.app.data.Store
 import com.dostup.app.share.Hotspot
 import com.dostup.app.share.ShareProxy
 import com.dostup.app.share.TetherInterfaces
+import com.dostup.app.ui.AppLocale
+import com.dostup.app.ui.clearAppIconCache
+import com.dostup.app.ui.clearReliefFramesCache
 import com.dostup.app.update.CatalogUpdater
 import com.dostup.app.update.UpdateChecker
 import com.dostup.app.vpn.VpnController
@@ -36,6 +41,10 @@ class DostupApp : Application() {
 
     /** Debug builds only: a screen orientation forced from adb, to check the wide layout. */
     val debugOrientation = MutableStateFlow<Int?>(null)
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLocale.wrap(base))
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -77,11 +86,27 @@ class DostupApp : Application() {
             }
         }
         scope.launch {
-            // Only the kind of status changes the text, not every step of a search.
-            combine(vpn.status, vpn.exit) { status, exit -> status::class to exit?.colo }
+            // Only the kind of status (or offline flip) changes the text, not every step of a search.
+            combine(vpn.status, vpn.exit) { status, exit ->
+                Triple(status::class, (status as? VpnStatus.Connected)?.offline, exit?.colo)
+            }
                 .distinctUntilChanged()
                 .collect { VpnNotification.update(this@DostupApp, vpn.status.value, vpn.exit.value, store.wantConnected) }
         }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            clearReliefFramesCache()
+            clearAppIconCache()
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        clearReliefFramesCache()
+        clearAppIconCache()
     }
 
     companion object {

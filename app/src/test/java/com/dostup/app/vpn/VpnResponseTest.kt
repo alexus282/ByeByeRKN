@@ -52,4 +52,40 @@ class VpnResponseTest {
             replies.await()
         }
     }
+
+    @Test
+    fun sessionFallsBackToSecondUrlAndReportsInitialSampleImmediately() = runBlocking {
+        ServerSocket().use { server ->
+            server.bind(InetSocketAddress("127.0.0.1", 0))
+            server.soTimeout = 5_000
+            val replies = async(Dispatchers.IO) {
+                repeat(3) {
+                    server.accept().use { socket ->
+                        socket.soTimeout = 3_000
+                        val reader = socket.getInputStream().bufferedReader()
+                        while (!reader.readLine().isNullOrEmpty()) { /* drain headers */ }
+                        val body = "warp=on"
+                        val response = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: ${body.length}\r\n\r\n$body"
+                        socket.getOutputStream().write(response.toByteArray())
+                    }
+                }
+            }
+            val closedPort = ServerSocket(0).use { it.localPort }
+            val session = VpnResponse.Session(
+                SocketFactory.getDefault(),
+                listOf("http://127.0.0.1:$closedPort/trace", "http://127.0.0.1:${server.localPort}/trace"),
+            )
+            try {
+                var initial: Long? = null
+                val first = session.probe(onInitial = { initial = it })
+                val second = session.probe()
+                assertTrue(initial != null)
+                assertTrue(first != null)
+                assertTrue(second != null)
+            } finally {
+                session.close()
+            }
+            replies.await()
+        }
+    }
 }

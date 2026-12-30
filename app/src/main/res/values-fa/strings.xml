@@ -16,8 +16,9 @@
     <string name="status_connecting">در حال اتصال…</string>
     <string name="status_disconnecting">در حال قطع اتصال…</string>
     <string name="status_idle_hint">سرور و روش استتار به‌صورت خودکار انتخاب می‌شوند</string>
-    <string name="status_connected">متصل · \u2068%1$s\u2069</string>
-    <string name="status_connected_unverified">متصل، بدون بررسی ترافیک · \u2068%1$s\u2069</string>
+    <string name="status_connected">متصل · \u2066%1$s\u2069</string>
+    <string name="status_connected_unverified">متصل، بدون بررسی ترافیک · \u2066%1$s\u2069</string>
+    <string name="status_no_internet">اتصال اینترنت برقرار نیست، در انتظار بازگشت…</string>
     <string name="status_degraded">مسیر بهتری پیدا نشد: ممکن است تلگرام کار نکند</string>
     <string name="split_tunnel">مسیریابی تفکیکی</string>
     <string name="split_chip_off">مسیریابی تفکیکی خاموش است</string>
@@ -29,7 +30,7 @@
         <item quantity="one">فقط %d برنامه از طریق VPN</item>
         <item quantity="other">فقط %d برنامه از طریق VPN</item>
     </plurals>
-    <string name="update_available">نسخهٔ \u2068%1$s\u2069 در دسترس است</string>
+    <string name="update_available">نسخهٔ \u2066%1$s\u2069 در دسترس است</string>
     <string name="server_custom">پیکربندی شخصی</string>
     <string name="server_auto">سرور به‌صورت خودکار انتخاب می‌شود</string>
     <string name="stat_response">تأخیر</string>
@@ -61,13 +62,15 @@
     <string name="quick_pick">انتخاب سریع</string>
     <string name="add_russian_services">افزودن سرویس‌های روسی</string>
     <string name="add_russian_services_summary">بانک‌ها، Gosuslugi، فروشگاه‌ها، Yandex و VK</string>
+    <string name="add_iranian_services">افزودن سرویس‌های ایرانی</string>
+    <string name="add_iranian_services_summary">بانک‌ها، پرداخت، اسنپ، دیجی‌کالا، دیوار، نشان، بلد و پیام‌رسان‌ها</string>
     <string name="add_blocked">افزودن برنامه‌های مسدودشده</string>
     <string name="clear_all">لغو انتخاب همه</string>
-    <string name="apps_count">برنامه‌ها · %1$d از %2$d انتخاب شده</string>
+    <string name="apps_count">برنامه‌ها: %1$d از %2$d انتخاب شده</string>
     <string name="search_apps">جستجوی برنامه</string>
 
     <!-- Settings -->
-    <string name="toast_config_failed">دریافت پیکربندی انجام نشد: \u2068%1$s\u2069</string>
+    <string name="toast_config_failed">دریافت پیکربندی انجام نشد: \u2066%1$s\u2069</string>
     <string name="custom_in_use">پیکربندی شخصی در حال استفاده است</string>
     <string name="custom_in_use_summary">WARP، استتار و انتخاب سرور خاموش هستند</string>
     <string name="back_to_warp">بازگشت به WARP</string>
@@ -86,7 +89,7 @@
     <string name="import_config_summary">سرور شخصی به‌جای WARP</string>
     <string name="toast_config_imported">پیکربندی وارد شد</string>
     <string name="err_clipboard_empty">متنی در کلیپ‌بورد نیست</string>
-    <string name="err_not_a_config">این متن شبیه پیکربندی WireGuard/AmneziaWG نیست: \u2068%1$s\u2069</string>
+    <string name="err_not_a_config">این متن شبیه پیکربندی WireGuard/AmneziaWG نیست: \u2066%1$s\u2069</string>
     <string name="section_advanced">پیشرفته</string>
     <string name="advanced_show">نمایش تنظیمات دستی</string>
     <string name="advanced_hide">پنهان کردن تنظیمات دستی</string>
@@ -102,7 +105,7 @@
     <string name="address_port">نشانی:درگاه</string>
     <string name="quic_site">سایت برای استتار QUIC</string>
     <string name="quic_site_random">یک سایت محبوب به‌صورت تصادفی</string>
-    <string name="quic_site_hint">بستهٔ اول شبیه یک درخواست HTTP/3 به این سایت خواهد بود. برای انتخاب تصادفی از میان \u2068%1$s\u2069 و سایت‌های دیگر، خالی بگذارید.</string>
+    <string name="quic_site_hint">بستهٔ اول شبیه یک درخواست HTTP/3 به این سایت خواهد بود. برای انتخاب تصادفی از میان \u2066%1$s\u2069 و سایت‌های دیگر، خالی بگذارید.</string>
     <string name="repick_server">انتخاب دوبارهٔ سرور</string>
     <string name="repick_server_summary">در اتصال بعدی</string>
     <string name="toast_repick_server">در اتصال بعدی سرور دوباره انتخاب می‌شود</string>
@@ -119,7 +122,7 @@
     <string name="telegram_channel">کانال تلگرام</string>
     <string name="err_open_link">پیوند باز نشد. تلگرام یا یک مرورگر نصب کنید.</string>
     <string name="licenses">مجوزها</string>
-    <string name="licenses_summary">amneziawg-android، amneziawg-go و usque با مجوزهای Apache-2.0 / MIT، بر پایهٔ WireGuard®. این برنامه وابسته به Cloudflare نیست؛ WARP سرویسی از Cloudflare, Inc. است.</string>
+    <string name="licenses_summary">بر پایهٔ \u2066WireGuard®\u2069 با کتابخانه‌های \u2066amneziawg-android\u2069، \u2066amneziawg-go\u2069 و \u2066usque\u2069 (مجوز \u2066Apache-2.0 / MIT\u2069). این برنامه وابسته به \u2066Cloudflare\u2069 نیست؛ \u2066WARP\u2069 سرویسی از \u2066Cloudflare, Inc.\u2069 است.</string>
     <string name="save">ذخیره</string>
     <string name="cancel">لغو</string>
     <string name="dns_adguard">AdGuard (بدون تبلیغات)</string>
@@ -137,16 +140,18 @@
     <string name="st_registering_retry">ثبت‌نام در WARP: در حال امتحان مسیر جایگزین…</string>
     <string name="st_reregistering">در حال نوسازی ثبت‌نام WARP…</string>
     <string name="st_registering_masque">در حال ثبت‌نام برای MASQUE…</string>
+    <string name="st_checking_internet">در حال بررسی اتصال اینترنت…</string>
     <string name="st_checking_known">در حال بررسی مسیرهای ذخیره‌شده…</string>
-    <string name="st_scanning">جستجوی سرور (\u2068%1$s\u2069): %2$d از %3$d، %4$d پاسخ دادند</string>
-    <string name="st_connecting_route">در حال اتصال: \u2068%1$s\u2069 · \u2068%2$s\u2069</string>
-    <string name="st_connecting_masque">در حال اتصال از طریق MASQUE (\u2068%1$s\u2069)…</string>
+    <string name="st_scanning">جستجوی سرور (\u2066%1$s\u2069): %2$d از %3$d، %4$d پاسخ دادند</string>
+    <string name="st_connecting_route">در حال اتصال: \u2066%1$s · %2$s\u2069</string>
+    <string name="st_connecting_masque">در حال اتصال از طریق MASQUE (\u2066%1$s\u2069)…</string>
     <string name="st_connecting_custom">در حال اتصال با پیکربندی شخصی…</string>
-    <string name="st_connection_lost">اتصال قطع شد (\u2068%1$s\u2069)، در حال جستجوی سرور دیگر…</string>
-    <string name="st_network_changed">شبکه تغییر کرد (\u2068%1$s\u2069)، در حال اتصال…</string>
-    <string name="st_survey">بررسی نقطهٔ خروج: \u2068%1$s\u2069</string>
+    <string name="st_connection_lost">اتصال قطع شد (\u2066%1$s\u2069)، در حال جستجوی سرور دیگر…</string>
+    <string name="st_network_changed">شبکه تغییر کرد (\u2066%1$s\u2069)، در حال اتصال…</string>
+    <string name="st_survey">بررسی نقطهٔ خروج: \u2066%1$s\u2069</string>
     <string name="custom_endpoint">پیکربندی شخصی</string>
     <string name="err_whitelist">به نظر می‌رسد اپراتور فهرست مجاز را فعال کرده است: فقط سایت‌های تأییدشده باز می‌شوند و VPN امکان اتصال ندارد.</string>
+    <string name="err_no_internet">اتصال اینترنت برقرار نیست.</string>
     <string name="err_no_server">هیچ سروری پاسخ نداد.</string>
     <string name="err_register">برنامه را با یک شبکهٔ دیگر باز کنید.</string>
     <string name="err_background">اندروید اجازهٔ اجرای VPN در پس‌زمینه را نداد. روی «اتصال» بزنید.</string>
@@ -155,9 +160,9 @@
     <string name="err_vpn_not_authorized">مجوز VPN داده نشده است. دوباره روی «اتصال» بزنید و اجازهٔ اتصال بدهید.</string>
     <string name="err_vpn_service">سیستم سرویس VPN را اجرا نکرد. دوباره تلاش کنید.</string>
     <string name="err_tun">رابط VPN ساخته نشد. ممکن است VPN دیگری یا گزینهٔ «VPN همیشه روشن» برنامهٔ دیگری فعال باشد.</string>
-    <string name="err_dns_resolution">نشانی سرور \u2068%1$s\u2069 پیدا نشد.</string>
-    <string name="err_tunnel_start">تونل اجرا نشد (کد \u2068%1$s\u2069).</string>
-    <string name="err_vpn_generic">خطای VPN: \u2068%1$s\u2069</string>
+    <string name="err_dns_resolution">نشانی سرور \u2066%1$s\u2069 پیدا نشد.</string>
+    <string name="err_tunnel_start">تونل اجرا نشد (کد \u2066%1$s\u2069).</string>
+    <string name="err_vpn_generic">خطای VPN: \u2066%1$s\u2069</string>
     <string name="reason_failover_test">آزمایش تغییر مسیر</string>
     <string name="reason_route_worse">کیفیت مسیر افت کرده است</string>
     <string name="reason_stale_handshake">دست‌دهی به‌مدت %1$d ثانیه به‌روز نشده است</string>
@@ -195,13 +200,16 @@
     <string name="warp_plus_checking">در حال بررسی کلید…</string>
     <string name="warp_plus_on">\u200EWARP+\u200E فعال است</string>
     <string name="warp_plus_accepted">کلید پذیرفته شد، اما Cloudflare قابلیت WARP+ را برای این حساب فعال نکرد</string>
-    <string name="warp_plus_failed">کلید کار نکرد: \u2068%1$s\u2069</string>
-    <string name="warp_plus_bad_format">قالب کلید: \u200Exxxxxxxx-xxxxxxxx-xxxxxxxx\u200E</string>
+    <string name="warp_plus_failed">کلید کار نکرد: \u2066%1$s\u2069</string>
+    <string name="warp_plus_bad_format">قالب کلید: \u2066xxxxxxxx-xxxxxxxx-xxxxxxxx\u2069</string>
     <string name="warp_plus_invalid">Cloudflare کلید را نپذیرفت: کلید نامعتبر است</string>
     <string name="warp_plus_unreachable">اتصال به Cloudflare ممکن نشد. بعداً یا با VPN روشن دوباره تلاش کنید</string>
     <string name="warp_plus_forgotten">کلید حذف شد. برای بازگشت به WARP رایگان دوباره ثبت‌نام کنید</string>
 
     <!-- Sharing -->
+    <string name="section_local_network">شبکه محلی</string>
+    <string name="allow_lan">دسترسی به شبکه محلی</string>
+    <string name="allow_lan_summary">کست (Cast)، ریموت Google TV، پرینتر و دستگاه‌های شبکه محلی مستقیم وصل می‌شوند</string>
     <string name="section_experimental">قابلیت‌های آزمایشی</string>
     <string name="telegram_proxy">پروکسی تلگرام</string>
     <string name="telegram_proxy_hint">انتخاب خودکار MTProxy در همهٔ مناطق هنگام اتصال به WARP</string>
@@ -235,9 +243,9 @@
     <string name="clear_search">پاک کردن جستجو</string>
     <string name="no_apps_found">برنامه‌ای پیدا نشد</string>
     <string name="st_reserve_check">در حال بررسی اینترنت با مسیر جایگزین…</string>
-    <string name="status_internet_only">متصل به اینترنت · WARP تأیید نشد · \u2068%1$s\u2069</string>
-    <string name="share_wifi_name">شبکه Wi-Fi · \u2068%1$s\u2069</string>
-    <string name="share_password">رمز عبور · \u2068%1$s\u2069</string>
+    <string name="status_internet_only">متصل به اینترنت · WARP تأیید نشد · \u2066%1$s\u2069</string>
+    <string name="share_wifi_name">شبکه Wi-Fi · \u2066%1$s\u2069</string>
+    <string name="share_password">رمز عبور · \u2066%1$s\u2069</string>
     <string name="share_failed">درگاه پراکسی در دسترس نیست. اشتراک‌گذاری را خاموش و دوباره امتحان کنید.</string>
     <string name="share_connect">اتصال به VPN و شروع اشتراک‌گذاری</string>
     <string name="share_starting">در حال راه‌اندازی نقطه اتصال…</string>

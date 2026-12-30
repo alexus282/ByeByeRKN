@@ -31,6 +31,7 @@
     <string name="status_idle_hint">Сервер и маскировка подберутся сами</string>
     <string name="status_connected">Подключено · %1$s</string>
     <string name="status_connected_unverified">Подключено без проверки трафика · %1$s</string>
+    <string name="status_no_internet">Нет интернета, жду восстановления…</string>
     <string name="status_degraded">Лучшего маршрута нет: Telegram может не работать</string>
     <string name="split_tunnel">Раздельный туннель</string>
     <string name="split_chip_off">Раздельный туннель выключен</string>
@@ -78,6 +79,8 @@
     <string name="quick_pick">Быстрый выбор</string>
     <string name="add_russian_services">Добавить российские сервисы</string>
     <string name="add_russian_services_summary">Банки, Госуслуги, маркетплейсы, Яндекс, VK</string>
+    <string name="add_iranian_services">Добавить иранские сервисы</string>
+    <string name="add_iranian_services_summary">Банки, Snapp, Digikala, Divar, Neshan, Balad и местные сервисы</string>
     <string name="add_blocked">Добавить заблокированные</string>
     <string name="clear_all">Снять все отметки</string>
     <string name="apps_count">Приложения · отмечено %1$d из %2$d</string>
@@ -154,6 +157,7 @@
     <string name="st_registering_retry">Регистрация в WARP: пробую обходной путь…</string>
     <string name="st_reregistering">Обновляю регистрацию в WARP…</string>
     <string name="st_registering_masque">Регистрация для MASQUE…</string>
+    <string name="st_checking_internet">Проверяю подключение к интернету…</string>
     <string name="st_checking_known">Проверяю известные маршруты…</string>
     <string name="st_scanning">Ищу сервер (%1$s): %2$d из %3$d, ответили %4$d</string>
     <string name="st_connecting_route">Подключаюсь: %1$s · %2$s</string>
@@ -164,6 +168,7 @@
     <string name="st_survey">Замер выхода: %1$s</string>
     <string name="custom_endpoint">свой конфиг</string>
     <string name="err_whitelist">Похоже, оператор включил белые списки: открыты только разрешённые сайты, VPN так не пройдёт.</string>
+    <string name="err_no_internet">Нет подключения к интернету.</string>
     <string name="err_no_server">Ни один сервер не ответил.</string>
     <string name="err_register">Попробуйте зайти в приложение с другой сети.</string>
     <string name="err_background">Android не дал включить VPN в фоне. Нажмите «Подключиться».</string>
@@ -219,6 +224,9 @@
     <string name="warp_plus_forgotten">Ключ забыт. Чтобы вернуться к бесплатному WARP, зарегистрируйтесь заново</string>
 
     <!-- Sharing -->
+    <string name="section_local_network">Локальная сеть</string>
+    <string name="allow_lan">Доступ к локальной сети</string>
+    <string name="allow_lan_summary">Cast, пульт Google TV, принтеры и устройства локальной сети работают напрямую</string>
     <string name="section_experimental">Экспериментальные функции</string>
     <string name="telegram_proxy">Прокси для Telegram</string>
     <string name="telegram_proxy_hint">Автоподбор MTProxy в любом регионе при включённом WARP</string>

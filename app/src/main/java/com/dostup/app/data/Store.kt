@@ -31,13 +31,15 @@ data class Settings(
     val manualEndpoint: String? = null,
     val dns: DnsOption = DnsOption.CLOUDFLARE,
     val splitMode: SplitMode = SplitMode.EXCLUDE,
-    val excludedApps: Set<String> = AppCatalog.russianServices,
+    val excludedApps: Set<String> = AppCatalog.defaultExcludedServices,
     val includedApps: Set<String> = AppCatalog.blockedServices,
     /** SNI for the QUIC mask; blank means a random popular site. */
     val quicSni: String = "",
     /** A proxy for devices on the phone's hotspot, while the VPN is connected. */
     val shareVpn: Boolean = false,
     val quickConnect: Boolean = false,
+    /** Bypass the VPN for LAN, multicast and discovery (Cast, Google TV remote, printers). */
+    val allowLan: Boolean = true,
 )
 
 /** An endpoint plus obfuscation that is known to work (or worth trying). */
@@ -98,6 +100,7 @@ class Store(context: Context) {
             .putString("quicSni", next.quicSni)
             .putBoolean("shareVpn", next.shareVpn)
             .putBoolean("quickConnect", next.quickConnect)
+            .putBoolean("allowLan", next.allowLan)
             .apply()
         _settings.value = next
     }
@@ -221,6 +224,7 @@ class Store(context: Context) {
             quicSni = prefs.getString("quicSni", null) ?: defaults.quicSni,
             shareVpn = prefs.getBoolean("shareVpn", defaults.shareVpn),
             quickConnect = prefs.getBoolean("quickConnect", defaults.quickConnect),
+            allowLan = prefs.getBoolean("allowLan", defaults.allowLan),
         )
     }
 

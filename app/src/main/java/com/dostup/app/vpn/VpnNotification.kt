@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import com.dostup.app.R
+import com.dostup.app.ui.AppLocale
 import com.dostup.app.ui.MainActivity
 import org.amnezia.awg.backend.GoBackend
 
@@ -16,7 +17,10 @@ object VpnNotification : GoBackend.ForegroundNotification {
 
     override fun id() = 1
 
-    override fun build(context: Context): Notification = notification(context, context.getString(R.string.status_connecting))
+    override fun build(context: Context): Notification {
+        val localized = AppLocale.localized(context)
+        return notification(context, localized.getString(R.string.status_connecting))
+    }
 
     fun createChannel(context: Context) {
         val channel = NotificationChannel(CHANNEL, "VPN", NotificationManager.IMPORTANCE_LOW).apply {
@@ -28,14 +32,19 @@ object VpnNotification : GoBackend.ForegroundNotification {
 
     fun update(context: Context, status: VpnStatus, exit: ExitInfo?, wantConnected: Boolean) {
         val manager = context.getSystemService(NotificationManager::class.java)
+        val localized = AppLocale.localized(context)
         val text = when (status) {
-            is VpnStatus.Connected -> listOfNotNull(
-                context.getString(R.string.notification_connected),
-                exit?.city(context.resources.configuration.locales[0].language),
-            ).joinToString(" · ")
-            is VpnStatus.Working -> context.getString(R.string.status_connecting)
-            VpnStatus.Disconnecting -> context.getString(R.string.status_disconnecting)
-            is VpnStatus.Failed -> if (wantConnected) context.getString(R.string.notification_retrying) else null
+            is VpnStatus.Connected -> if (status.offline) {
+                localized.getString(R.string.status_no_internet)
+            } else {
+                listOfNotNull(
+                    localized.getString(R.string.notification_connected),
+                    exit?.city(localized.resources.configuration.locales[0].language),
+                ).joinToString(" · ")
+            }
+            is VpnStatus.Working -> localized.getString(R.string.status_connecting)
+            VpnStatus.Disconnecting -> localized.getString(R.string.status_disconnecting)
+            is VpnStatus.Failed -> if (wantConnected) localized.getString(R.string.notification_retrying) else null
             VpnStatus.Disconnected -> null
         }
         if (text == null) manager.cancel(id()) else manager.notify(id(), notification(context, text))
